@@ -8,7 +8,12 @@
 # Safety: a boot-attempt counter on the root filesystem sends the tablet to
 # Fastboot after 3 consecutive boots that never reached loa-boot-ok, and an
 # optional dev watchdog (/loa/dev-watchdog containing seconds) reboots to
-# Fastboot unless /run/loa-boot-ok appears in time.
+# Fastboot unless /run/loa-watchdog-disarm (made by loa-boot-ok.service)
+# appears in time.
+#
+# /dev is a devtmpfs when the kernel has one (the rebuilt kernel: DEVTMPFS
+# without DEVTMPFS_MOUNT); on the stock GKI kernel, which has none, it is a
+# tmpfs filled by mdev. mdev runs in both cases (its rules set modes and links).
 export PATH=/bin
 ROOT_PARTS="omarchy ramdump"   # first one that exists and mounts wins
 MAX_ATTEMPTS=3
@@ -29,17 +34,18 @@ to_fastboot() { log "rebooting to bootloader: $*"; sync; /loa/loa-helper bootloa
 mkdir -p /proc /sys /dev /run /config /newroot
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
-mount -t tmpfs -o mode=0755 tmpfs /dev
-mknod -m 600 /dev/kmsg c 1 11
-mknod -m 666 /dev/null c 1 3
+if mount -t devtmpfs -o mode=0755 devtmpfs /dev 2>/dev/null; then devfs=devtmpfs
+else mount -t tmpfs -o mode=0755 tmpfs /dev; devfs=tmpfs; fi
+[ -e /dev/kmsg ] || mknod -m 600 /dev/kmsg c 1 11
+[ -e /dev/null ] || mknod -m 666 /dev/null c 1 3
 echo on > /proc/sys/kernel/printk_devkmsg
 mkdir -p /dev/pts /dev/shm
 mount -t devpts -o newinstance,ptmxmode=0666,mode=0620 devpts /dev/pts
-ln -s pts/ptmx /dev/ptmx
+[ -e /dev/ptmx ] || ln -s pts/ptmx /dev/ptmx
 mount -t tmpfs -o mode=0755 tmpfs /run
 mount -t configfs configfs /config
 mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
-log "stage 1 start, kernel $(uname -r)"
+log "stage 1 start, kernel $(uname -r), /dev on $devfs"
 
 # Stage-1 modules (proven set from the V9-V13 RAM probes: stock first-stage
 # list plus the USB/interconnect dependencies they needed).
@@ -58,7 +64,7 @@ echo 0 > /sys/module/qcom_dload_mode/parameters/download_mode 2>/dev/null
 echo -1 > /proc/sys/kernel/panic
 log "download_mode=$(cat /sys/module/qcom_dload_mode/parameters/download_mode 2>/dev/null) panic=$(cat /proc/sys/kernel/panic)"
 
-# Populate /dev (the GKI kernel has no devtmpfs) and find the root partition.
+# Populate /dev (the stock GKI kernel has no devtmpfs) and find the root partition.
 echo /bin/mdev > /proc/sys/kernel/hotplug 2>/dev/null
 mdev -s
 # Boot menu: hold Volume Up (after releasing Power) during the boot logo -> Android.
@@ -128,7 +134,7 @@ echo > /proc/sys/kernel/hotplug  # stage-2 runs mdev as a netlink daemon
 # systemd (PID 1) subscribes to udev events only if /run/udev/control exists or
 # /dev is a devtmpfs when it starts; otherwise it assumes a container and never
 # sees device events (device units stay "tentative", jobs waiting on devices
-# hang: zram, serial-getty@ttyGS0). The GKI kernel has no devtmpfs, so leave a
+# hang: zram, serial-getty@ttyGS0). The stock GKI kernel has no devtmpfs, so leave a
 # placeholder with the paths systemd-udevd-varlink.socket uses; that socket unit
 # unlinks the stale file when it binds and keeps the identical control symlink.
 mkdir -p /run/udev
