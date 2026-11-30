@@ -176,9 +176,13 @@ jobs:
           sudo mkdir -p /mnt/loa-sync-check
           sudo mount -o loop,ro "${img%.zst}" /mnt/loa-sync-check
           n=$(sudo find /mnt/loa-sync-check/var/lib/pacman/sync -type f | wc -l)
+          # The stable-channel section is for the build roots only (#132).
+          c=$(sudo grep -c omarchy-stable /mnt/loa-sync-check/etc/pacman.conf || true)
           sudo umount /mnt/loa-sync-check
           echo "files in /var/lib/pacman/sync of the built root: $n"
           [ "$n" = 0 ]
+          echo "omarchy-stable in the built root's /etc/pacman.conf: $c"
+          [ "$c" = 0 ]
 
       # loa-update against the real root, in the decompressed scratch copy of
       # the image (the uploaded .zst is not touched), with a throwaway key.
