@@ -21,9 +21,12 @@
 #include <sys/ioctl.h>
 #include <time.h>
 
+/* The watchdog opens /dev/kmsg once before its loop and keeps it: after
+ * switch_root its /dev (the old initramfs) is empty, so a later open fails. */
+static int kmsg_fd = -1;
 static void kmsg(const char *s) {
-	int fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
-	if (fd >= 0) { dprintf(fd, "<3>loa-helper: %s\n", s); close(fd); }
+	int fd = kmsg_fd >= 0 ? kmsg_fd : open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+	if (fd >= 0) { dprintf(fd, "<3>loa-helper: %s\n", s); if (fd != kmsg_fd) close(fd); }
 }
 static void to_bootloader(void) {
 	sync();
@@ -63,6 +66,7 @@ int main(int argc, char **argv) {
 		if (fork() != 0) return 0;
 		setsid();
 		for (int i = 0; i < 3; i++) close(i);
+		kmsg_fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
 		for (int t = 0; t < secs; t++) {
 			sleep(1);
 			if (faccessat(run, "loa-watchdog-disarm", F_OK, 0) == 0) { kmsg("watchdog disarmed"); return 0; }

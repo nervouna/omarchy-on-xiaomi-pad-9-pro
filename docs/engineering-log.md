@@ -1986,6 +1986,45 @@ nothing. Each fix uncovered the next cause:
   the hot days of 2026-11-17 and 18 (#23). Resume it before leaving the tablet.
 - Not checked: touch, pen, sound, the cover (owner's checklist).
 
+### 2026-11-29: stage 1 mounts a devtmpfs; the dev watchdog's messages reach the log (#118)
+- `boot/initramfs/init` mounts a devtmpfs on `/dev` when the kernel has one (`nitian2`:
+  `DEVTMPFS` without `DEVTMPFS_MOUNT`) and falls back to the old tmpfs when it has none
+  (the stock GKI kernel); `kmsg`, `null` and the `ptmx` link are made only when missing.
+  mdev, the hotplug helper, the `/run/udev` placeholder and the overlay are unchanged
+  (the 12 GB tablet keeps the old `init_boot` with any new overlay). The first log line
+  names the path taken (`/dev on devtmpfs` or `/dev on tmpfs`).
+- `loa-helper watchdog` opens `/dev/kmsg` once before its loop and keeps the descriptor:
+  after `switch_root` its `/dev` is the emptied initramfs, so the per-message open failed
+  and "watchdog disarmed" was lost. Both `loa-helper` copies rebuilt with `zig cc -target
+  aarch64-linux-musl -O2 -static -s`, Homebrew zig 0.17.1 (`fd0b9c6b…`, 41216 bytes).
+- Before the flash, on the running tablet: `busybox sh -n` on the new `init`; a devtmpfs
+  mounted in a private mount namespace holds `kmsg`, `null`, `ptmx`, `sde68`, `input/`;
+  the new helper's `keys 200` exits 1; `watchdog 600` in a namespace with a private
+  `/run`, `/dev` lazily unmounted, then the disarm file: "watchdog disarmed" in `dmesg`
+  and the process gone.
+- `images/init_boot-omarchy.img` rebuilt from `main` reproduced `67bd64dd…`, the image on
+  `init_boot_b` (first 4517888 bytes of `sde68`); kept as
+  `images/init_boot-omarchy-67bd64dd.img` for the rollback. The new image
+  (`init_boot-omarchy-stage1-devtmpfs.img`, sha256 `4b88e046…`, 4521984 bytes) was
+  written to `init_boot_b` of the 8 GB tablet with `dd` from Omarchy, read back equal,
+  with the owner at the tablet.
+- Three boots with `/loa/dev-watchdog` = 300, all reached `loa-boot-ok` in about 40 s and
+  logged `loa-helper: watchdog disarmed` (#118's acceptance):
+  - `nitian2`: `/dev on devtmpfs`, `loaded=343 failed=7`, 648 lines of `lsmod`, 0 of the
+    four module strings, 298 device units, `serial-getty@ttyGS0` active, zram swap on,
+    no failed units, Wi-Fi, Bluetooth powered, Hyprland, `bwrap --unshare-all` and
+    `codex sandbox -- id` as `omarchy`.
+  - Stock kernel (`loa-kernel restore`): `/dev on tmpfs`, `loaded=342 failed=7`, 298
+    device units, getty and zram as above, no failed units, Wi-Fi, Hyprland.
+  - `nitian2` again (`loa-kernel install` from the tablet's cache): as the first.
+- `/dev/pts` shows twice in `/proc/1/mountinfo` (one devpts instance, one peer group) on
+  both kernels, so it predates this change; harmless, cause not looked into.
+- The USB link was down the whole session (UDC `default`, PD charging; #72), so
+  everything went over Wi-Fi.
+- Not checked: touch, pen, sound, the cover on the new image; Android through Volume Up
+  or `reboot-to-android` (the `boot_android` path now unmounts a devtmpfs instead of a
+  tmpfs).
+
 ### 2026-11-30: images carry stable's Omarchy, not edge's release candidate (#132)
 
 - Cause: `builder/pacman.conf` points `[omarchy]` at the edge channel (needed for
