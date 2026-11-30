@@ -274,8 +274,8 @@ def parse_workload(name, period, step):
 
 
 def ordered(workloads):
-    """The report leads with the agent workload, the primary number, then agent-session."""
-    return sorted(workloads, key=lambda w: (w != "agent", w != "agent-session"))
+    """The report leads with agent-session, the primary number, then agent; the rest keep their order."""
+    return sorted(workloads, key=lambda w: (w != "agent-session", w != "agent"))
 
 
 def agent_counts(d):
@@ -626,14 +626,14 @@ def cmd_setup(a):
     sys.exit(rc)
 
 
-def main():
+def build_parser():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("setup")
     r = sub.add_parser("run")
-    r.add_argument("--workloads", default="agent,replay,idle",
+    r.add_argument("--workloads", default="agent-session,replay,idle",
                    help="comma-separated, run interleaved in the order given; names: agent, agent-session, "
-                        "idle, replay[+STEP][@PERIOD]")
+                        "idle, replay[+STEP][@PERIOD] (default: %(default)s)")
     r.add_argument("--repeats", type=int, default=3)
     r.add_argument("--seconds", type=float, default=600)
     # 70-90: idle drew the same at 70-90 % as at 85-90 % (difference under the SD, #96).
@@ -663,7 +663,11 @@ def main():
     r.add_argument("--out")
     q = sub.add_parser("report")
     q.add_argument("dir")
-    a = p.parse_args()
+    return p
+
+
+def main():
+    a = build_parser().parse_args()
     if a.cmd == "setup":
         cmd_setup(a)
     elif a.cmd == "run":

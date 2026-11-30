@@ -601,17 +601,24 @@ discharging). A reboot clears every vote (checked: cut before `systemctl reboot`
 `suspend_status` 0 and 1.1 A input 37 s after boot). A cable replug was not checked.
 
 **Which number tuning is compared on**
-([#95](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/95)): the
-`agent` workload, run at night (00:00 to 08:00), is the primary number; the report
-leads with it. In daytime, compare on the default `replay`, which was chosen to
-draw about what the agent draws (candidates below). A run in daytime is
-`--workloads replay,idle`; the agent blocks would be skipped anyway.
+([#95](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/95),
+[#134](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/134)): the
+`agent-session` workload, run at night (00:00 to 08:00), is the primary number; it
+is the default of `--workloads` and the report leads with it. `agent` is kept for
+comparison with runs before 2026-11-28. The night run of 2026-11-28 (`20261128-001128`,
+3 repeats) gave `agent` 5.67 W (SD across repeats 0.042 W), `agent-session` 5.43 W
+(SD 0.013 W) and `idle` 4.65 W (SD 0.015 W), with the same work per block;
+`replay+build@4` drew 5.30 W. The options of
+[#60](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/60) are
+compared on `agent-session`. In daytime, compare on the default `replay`, which
+was chosen to draw about what the agent draws (candidates below). A run in daytime
+is `--workloads replay,idle`; the agent blocks would be skipped anyway.
 
 **Workloads** (all have the same services running: the Vite dev server of
 the fixed project in `tools/powertest/project`, a test Chromium on its page and a
 terminal, all under `/opt/loa-powertest`, nothing in the user's home):
 
-- `agent` (the primary number): Pi Agent with `tools/powertest/prompt.txt` against
+- `agent` (kept for comparison with runs before 2026-11-28): Pi Agent with `tools/powertest/prompt.txt` against
   the LAN endpoint, temperature 0, looped with a project reset until the block
   ends. The endpoint gets one warm-up request before every agent block (its first
   answer after 5 idle minutes takes about 17 s). A failed warm-up, a 503 or any
@@ -623,7 +630,7 @@ terminal, all under `/opt/loa-powertest`, nothing in the user's home):
   `/root/.config/loa-powertest/llm.env` on the tablet (mode 600) and nowhere else;
   Pi's `models.json` is written to `/run/loa-powertest/pi-agent` for the block and
   removed after it. No output of Pi leaves the tablet, only counts.
-- `agent-session`: the same tasks, warm-up and rules as `agent`, but one Pi
+- `agent-session` (the primary number): the same tasks, warm-up and rules as `agent`, but one Pi
   process in its RPC mode stays up for the whole block and gets the prompt again
   after each project reset, in a new conversation (`new_session`, so the context
   stays that of one task); the report counts its Pi process starts (1) beside
