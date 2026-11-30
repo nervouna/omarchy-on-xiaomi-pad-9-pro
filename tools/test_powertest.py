@@ -87,6 +87,14 @@ class Report(ReportCase):
         self.assertEqual(rows[0], "agent")
         self.assertEqual(rows[1:], ["idle", "replay"])
 
+    def test_agent_session_leads_then_agent(self):
+        agent = {"runs": [], "failed": False}
+        meta = run_json(["idle", "agent", "replay", "agent-session"],
+                        [block("idle", 1, 4.62), block("agent", 1, 5.6, agent),
+                         block("agent-session", 1, 5.4, agent)])
+        text, _ = self.make(meta)
+        self.assertEqual(self.result_rows(text), ["agent-session", "agent", "idle", "replay"])
+
     def test_replay_variant_rows(self):
         drv = {"cycles": 60, "failed": 0, "hot_ms": [110], "reload_ms": [50], "step": "build", "step_ms": [900],
                "step_failed": 0}
@@ -122,7 +130,15 @@ class AgentSessionWorkload(unittest.TestCase):
 
     def test_order(self):
         self.assertEqual(P.ordered(["idle", "agent-session", "replay", "agent"]),
-                         ["agent", "agent-session", "idle", "replay"])
+                         ["agent-session", "agent", "idle", "replay"])
+
+    def test_order_keeps_given_order_for_the_rest(self):
+        self.assertEqual(P.ordered(["replay", "idle", "agent", "agent-session"]),
+                         ["agent-session", "agent", "replay", "idle"])
+
+    def test_default_workloads(self):
+        r = P.build_parser().parse_args(["run"])
+        self.assertEqual(r.workloads, "agent-session,replay,idle")
 
     def test_invalid_like_agent(self):
         for wl in ("agent", "agent-session"):
@@ -145,7 +161,7 @@ class ReportBothAgents(ReportCase):
                          block("agent", 2, 5.8, agent), block("agent-session", 2, 5.5, sess)])
         text, rj = self.make(meta)
         rj = json.loads(rj)
-        self.assertEqual(self.result_rows(text), ["agent", "agent-session", "idle"])
+        self.assertEqual(self.result_rows(text), ["agent-session", "agent", "idle"])
         self.assertIn("| agent-session | 2 | 5.45 |", text)
         self.assertIn("agent-session minus agent: -0.25 W", text)
         line = [x for x in text.splitlines() if x.startswith("| 3 | agent-session |")][0]
