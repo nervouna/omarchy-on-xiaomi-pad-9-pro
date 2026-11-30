@@ -112,6 +112,11 @@ mkdir -p "$W/root"; root_up "$W/root"
 mapfile -t PKGS < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$D/builder/packages.txt")
 install_pkgs "$W/root" "${PKGS[@]}"
 R=$W/root
+# Make channel drift visible (#132): the installed Omarchy must be stable's.
+got=$(pacman --root "$R" -Q omarchy | cut -d' ' -f2)
+want=$(pacman --root "$R" --config "$CONF" -Si omarchy-stable/omarchy | awk '$1=="Version"{print $3}')
+echo "omarchy $got installed from repository omarchy-stable (stable channel has $want; omarchy-settings $(pacman --root "$R" -Q omarchy-settings | cut -d' ' -f2))"
+[ "$got" = "$want" ] || { echo "installed omarchy $got is not stable's $want"; exit 1; }
 mkdir -p "$R/var/tmp/loa-build"
 cp "$W/builder/build/out/"*.pkg.tar.zst "$R/var/tmp/loa-build/"
 ls "$D"/images/pkgs/*.pkg.tar.zst >/dev/null 2>&1 && cp "$D"/images/pkgs/*.pkg.tar.zst "$R/var/tmp/loa-build/"

@@ -1985,3 +1985,23 @@ nothing. Each fix uncovered the next cause:
   screensaver terminal at 75 % of a core until hypridle was resumed: the same cause as
   the hot days of 2026-11-17 and 18 (#23). Resume it before leaving the tablet.
 - Not checked: touch, pen, sound, the cover (owner's checklist).
+
+### 2026-11-30: images carry stable's Omarchy, not edge's release candidate (#132)
+
+- Cause: `builder/pacman.conf` points `[omarchy]` at the edge channel (needed for
+  Hyprland 0.57, #13), and since 2026-11-27 edge serves `omarchy-4.6.0rc1-2` and
+  `omarchy-settings-4.6.0rc1-2`. Stable still has `omarchy-4.5.0-3`, which both tablets
+  run. Every build installed the rc, and patch 0005 no longer applies to it, so the
+  stale-patch check failed every `Build image` run and blocked every PR (first seen on
+  #133, run 46247747628). Upstream channel state, not an Omarchy bug.
+- Fix: a second build-root section `[omarchy-stable]` (after `[omarchy]`), and
+  `omarchy` and `omarchy-settings` requested as `omarchy-stable/...` in
+  `builder/packages.txt`. Everything else stays on edge. The build prints one line with
+  the installed `omarchy` version and fails if it differs from stable's; CI checks the
+  image's `/etc/pacman.conf` has no `omarchy-stable`. `EXPECTED_STALE_PATCHES` stays
+  empty: when 4.6.0 reaches stable the pin follows it and the check reports the
+  patches that really broke (#98).
+- Why not list 0005 as expected stale: that would ship a release candidate while
+  `omarchy update` on the installed system follows stable and never downgrades, so a
+  fresh install and an updated one would differ.
+- The 4.6.0rc1 compatibility check (patches and overlay paths) is on #132.

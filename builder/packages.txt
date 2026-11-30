@@ -114,8 +114,11 @@ noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
 nss-mdns
-omarchy
-omarchy-settings
+# Omarchy itself comes from the stable channel, the rest of [omarchy] from edge
+# (Hyprland 0.57, #13): edge serves release candidates (4.6.0rc1 on 2026-11-27,
+# #132), and the installed tablets follow stable. See builder/pacman.conf.
+omarchy-stable/omarchy
+omarchy-stable/omarchy-settings
 pacman-contrib
 pamixer
 pcre
