@@ -114,8 +114,8 @@ noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
 nss-mdns
-omarchy
-omarchy-settings
+# omarchy and omarchy-settings are not listed here: build-image.sh installs them
+# from the stable channel (edge serves release candidates, #132).
 pacman-contrib
 pamixer
 pcre
