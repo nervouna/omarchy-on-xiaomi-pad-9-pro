@@ -50,9 +50,9 @@ builder/build-image.sh [OUTDIR]        # as root on the ARM64 build machine; ~30
 It installs packages (`builder/packages.txt`) from Omarchy's aarch64 edge channel
 (`builder/pacman.conf`: since 2026-11-02 stable's Hyprland 0.56 can't be installed
 next to Arch Linux ARM's newer Hyprland libraries; the installed system still follows stable)
-into an empty root, Omarchy itself included (`omarchy`, `omarchy-settings`: pinned to
-the stable channel through a second build-root section `[omarchy-stable]`, since edge
-serves release candidates and the tablets follow stable, #132), plus
+into an empty root, Omarchy itself included (`omarchy`, `omarchy-settings`: installed
+from the stable channel in a second pacman run, since edge serves release candidates and
+the tablets follow stable, #132), plus
 Mesa with the KGSL backend and our patched Aquamarine (built from pinned sources,
 `builder/pins.conf`),
 then this repo's overlay through the same script `apply-overlay.sh` uses. Output:

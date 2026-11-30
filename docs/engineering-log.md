@@ -1994,11 +1994,14 @@ nothing. Each fix uncovered the next cause:
   run. Every build installed the rc, and patch 0005 no longer applies to it, so the
   stale-patch check failed every `Build image` run and blocked every PR (first seen on
   #133, run 46247747628). Upstream channel state, not an Omarchy bug.
-- Fix: a second build-root section `[omarchy-stable]` (after `[omarchy]`), and
-  `omarchy` and `omarchy-settings` requested as `omarchy-stable/...` in
-  `builder/packages.txt`. Everything else stays on edge. The build prints one line with
-  the installed `omarchy` version and fails if it differs from stable's; CI checks the
-  image's `/etc/pacman.conf` has no `omarchy-stable`. `EXPECTED_STALE_PATCHES` stays
+- Fix: `build-image.sh` installs everything else as before (edge), then installs
+  `omarchy` and `omarchy-settings` with a second pacman config derived from
+  `builder/pacman.conf` by switching the `[omarchy]` URL from `edge` to `stable`. (A
+  second section named `omarchy-stable` does not work: a repository's database file is
+  named after its section, and stable serves `omarchy.db`; the first CI run of #135
+  failed on that 404.) The build prints one line with the installed `omarchy` version
+  and fails if it differs from stable's; CI checks the image's `/etc/pacman.conf` has no
+  `omarchy-stable`. `EXPECTED_STALE_PATCHES` stays
   empty: when 4.6.0 reaches stable the pin follows it and the check reports the
   patches that really broke (#98).
 - Why not list 0005 as expected stale: that would ship a release candidate while

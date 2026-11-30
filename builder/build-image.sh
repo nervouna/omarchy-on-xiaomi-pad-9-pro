@@ -112,10 +112,19 @@ mkdir -p "$W/root"; root_up "$W/root"
 mapfile -t PKGS < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$D/builder/packages.txt")
 install_pkgs "$W/root" "${PKGS[@]}"
 R=$W/root
-# Make channel drift visible (#132): the installed Omarchy must be stable's.
+# Omarchy itself comes from the stable channel, the rest of [omarchy] from edge
+# (Hyprland 0.57, #13): edge serves release candidates (4.6.0rc1, #132) and the
+# installed tablets follow stable. A repository's database is named after its
+# section, so stable is the same [omarchy] section with a stable URL, in a second
+# config; its sync database replaces edge's in the root (removed below anyway).
+STABLE_CONF=$W/pacman-stable.conf
+sed 's#pkgs.omarchy.org/edge/#pkgs.omarchy.org/stable/#' "$CONF" > "$STABLE_CONF"
+grep -q 'omarchy.org/stable/' "$STABLE_CONF" || { echo "no [omarchy] URL to switch to stable"; exit 1; }
+CONF=$STABLE_CONF install_pkgs "$R" omarchy omarchy-settings
+# One line, so the next channel drift is visible: the installed version must be stable's.
 got=$(pacman --root "$R" -Q omarchy | cut -d' ' -f2)
-want=$(pacman --root "$R" --config "$CONF" -Si omarchy-stable/omarchy | awk '$1=="Version"{print $3}')
-echo "omarchy $got installed from repository omarchy-stable (stable channel has $want; omarchy-settings $(pacman --root "$R" -Q omarchy-settings | cut -d' ' -f2))"
+want=$(pacman --root "$R" --config "$STABLE_CONF" -Si omarchy | awk '$1=="Version"{print $3}')
+echo "omarchy $got installed from the stable channel (stable has $want); omarchy-settings $(pacman --root "$R" -Q omarchy-settings | cut -d' ' -f2)"
 [ "$got" = "$want" ] || { echo "installed omarchy $got is not stable's $want"; exit 1; }
 mkdir -p "$R/var/tmp/loa-build"
 cp "$W/builder/build/out/"*.pkg.tar.zst "$R/var/tmp/loa-build/"
