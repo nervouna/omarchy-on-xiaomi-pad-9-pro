@@ -6,7 +6,7 @@
 # see a new connection. Usage: tools/usb-revive [HOST]   (default: shuntian.local)
 D=$(cd "$(dirname "$0")/.." && pwd)
 host=${1:-shuntian.local}
-ssh -i "$D/keys/loa_shuntian" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+ssh -n -i "$D/keys/loa_shuntian" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
     -o LogLevel=ERROR -o ConnectTimeout=8 "root@$host" '
 if [ -e /var/lib/loa-update/pending ]; then echo "usb-revive: update trial pending, not touching USB" >&2; exit 1; fi
 M=/sys/bus/platform/devices/a600000.ssusb/mode

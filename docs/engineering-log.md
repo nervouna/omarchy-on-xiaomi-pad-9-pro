@@ -2059,8 +2059,8 @@ nothing. Each fix uncovered the next cause:
   error on the ECM notify endpoint, and one second later switches the USB-C port's USB2
   transport off (`IOPortTransportStateUSB2::setActive(): active: NO`; `ioreg` then shows
   `TransportsActive = (CC)` with USB2 still provisioned). The tablet sees nothing: UDC
-  `configured`, `link_state` `On`, the DSTS frame number still advancing, no event in
-  the `dwc3_event` trace (device events only), nothing in the journal. The Mac turns USB2
+  `configured`, `link_state` `On`, nothing in the journal (the `dwc3_event` trace
+  showed no device events at all, not even for resets, so it is no use here). The Mac turns USB2
   back on only for a new connection, which never comes, so the link stays down until a
   replug (21 hours on 2026-11-30/12-01). A deliberate unplug looks different on the Mac:
   `hardware connection lost`, and USB2 comes back as soon as the device pulls up again.
@@ -2073,9 +2073,11 @@ nothing. Each fix uncovered the next cause:
 - Ruled out as the cause: Google Chrome, the ChatGPT app and an `adb` server all open the
   device (each tries an exclusive open right after enumeration: `openGated: ... provider is
   already opened for exclusive access by pid ...`), but the port was disabled the same way
-  with all three closed (23:07:23). The charger input: a 5 s input cut caused no plug
-  event and no drop; the drops of the night runs came about an hour after the cut, and
-  the one reproduced today came with the input on. The screen: today's drops came with
+  at 23:07:23 and 23:09:00 with Chrome and ChatGPT quit, `adb` gone (`pgrep` empty at
+  23:07:26) and no open attempt logged after 23:01:52. The charger input is not needed
+  for a drop (today's came with the input on), and a cut on a live link (23:39:55) did
+  not drop it; the night runs' drops came about an hour after the cut. Whether the cut
+  edge makes a drop more likely (#96: four drops within seconds of a cut) is not settled. The screen: today's drops came with
   DPMS off and (at 22:58) on. The kernel: stock and rebuilt behaved the same (2026-11-15).
   Mac accessory authorization: `TransportsUnauthorized` empty, nothing pending.
 - Not established: why the Mac's xHCI disables the port. Since the tablet's controller
@@ -2091,13 +2093,15 @@ nothing. Each fix uncovered the next cause:
   a new connection (verified at 23:03 and 23:07). `soft_connect` alone revived it only
   minutes after a drop, not after hours.
 - Changes: `loa-usb-watchdog` (pings all nodes on `usb0` every 20 s; when the host that
-  answered before misses three rounds while the UDC says `configured`, it does that mode
-  cycle; not while an update trial is pending or a power-test block has the input cut,
-  at most every 2 minutes); `tools/usb-revive` does the same from the Mac over Wi-Fi;
+  answered before misses three rounds while the UDC says `configured` or `default`, it
+  does that mode cycle, at most every 2 minutes, not while an update trial is pending,
+  never while the bus is suspended (Mac asleep); the cycle keeps a power test's input cut:
+  `suspend_status` 1 and 0 mA before and after); `tools/usb-revive` does the same from the Mac over Wi-Fi;
   `tools/tssh` points at it; `serial-getty@ttyGS0` has no start limit.
-- Verified on the 8 GB tablet with the watchdog running as a transient unit: after the
-  last drop (23:16) the link held for 17 minutes with the screen off, through a charger
-  input cut (23:13:55 to 23:28:55) and its resume; the watchdog raised no false alarm.
-  Its action on a real drop is not yet observed (the only drop while it ran came 15 s
-  after it started, before it had seen the host answer, and recovered by itself when the
-  gadget's remote-wakeup attempt made the Mac re-enumerate, after 7.5 minutes).
+- Verified on the 8 GB tablet: the watchdog fired end to end when `usb0` was taken down
+  with the UDC `configured` (host silent, mode cycle, re-enumerated in 3 s, input cut kept);
+  `tools/usb-revive` brought the link back from the Mac over Wi-Fi; after the last natural
+  drop (23:16) the link held for 25 minutes with the screen off, through an input resume
+  and a fresh cut. The watchdog has not yet met a natural drop, and the mode cycle was not
+  tried in the hours-old `default` state; whether a reconnect wakes a sleeping Mac is
+  unchecked.
