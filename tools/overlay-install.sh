@@ -223,7 +223,7 @@ if [ -d /run/systemd/system ]; then
 fi
 systemctl unmask NetworkManager >/dev/null 2>&1 || true
 systemctl disable iwd >/dev/null 2>&1 || true
-systemctl enable loa-mdev loa-modules loa-subsys loa-usb-gadget loa-thp loa-boot-ok loa-desktop seatd sshd \
+systemctl enable loa-mdev loa-modules loa-subsys loa-usb-gadget loa-usb-watchdog loa-thp loa-boot-ok loa-desktop seatd sshd \
     systemd-timesyncd serial-getty@ttyGS0 NetworkManager loa-logd loa-android loa-pd-mapper loa-audiopd \
     loa-binder loa-servicemanager loa-suspend loa-audiohal loa-audio-relay loa-mic-relay loa-power-key \
     loa-splash-off loa-thermalhal loa-bthal loa-bluetooth bluetooth loa-sscrpcd loa-keyboard \

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Bring the USB gadget link back without touching the cable (#72), over Wi-Fi.
+# When the Mac's xHCI disables the port ("hardware port disabled"), the tablet's
+# controller does not notice and the Mac switches the port's USB2 transport off.
+# Taking the controller through the same off/on path as an unplug makes the Mac
+# see a new connection. Usage: tools/usb-revive [HOST]   (default: shuntian.local)
+D=$(cd "$(dirname "$0")/.." && pwd)
+host=${1:-shuntian.local}
+ssh -i "$D/keys/loa_shuntian" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    -o LogLevel=ERROR -o ConnectTimeout=8 "root@$host" '
+if [ -e /var/lib/loa-update/pending ]; then echo "usb-revive: update trial pending, not touching USB" >&2; exit 1; fi
+M=/sys/bus/platform/devices/a600000.ssusb/mode
+echo none > $M; sleep 3; echo peripheral > $M; sleep 5
+echo "udc: $(cat /sys/class/udc/a600000.dwc3/state) $(cat /sys/class/udc/a600000.dwc3/current_speed)"' || exit 1
+for _ in 1 2 3 4 5 6; do
+    "$D/tools/tssh" true 2>/dev/null && { echo "usb-revive: link is back"; exit 0; }
+    sleep 2
+done
+echo "usb-revive: the Mac still has no ECM interface; replug the cable" >&2
+exit 1
