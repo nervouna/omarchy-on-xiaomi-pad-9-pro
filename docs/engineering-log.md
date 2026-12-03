@@ -2113,3 +2113,17 @@ nothing. Each fix uncovered the next cause:
   as frequent as before: the cause is open (#141). The Mac's kernel log was not captured
   in this time. The Mac has not slept since its boot on 2026-12-02, so whether a
   reconnect wakes a sleeping Mac is still unchecked.
+||||||| 2f95ca8
+
+### 2026-12-04: the stable install used edge's package database
+
+- Every image build since 2026-12-01 failed with 404s on pkgs.omarchy.org for
+  `omarchy-4.6.0rc2` (later rc3), `omarchy-settings` and `omarchy-themes-intros`. It looked
+  like a mirror problem; reruns did not help.
+- Cause: the build installs the rest from edge, then `omarchy` and `omarchy-settings`
+  with the same `[omarchy]` section pointed at stable (2026-11-30, #132). `pacman -Sy`
+  keeps a local database that is newer than the server's, so once edge had been published
+  after stable, the second step resolved against edge's database and asked the stable URL
+  for edge's files (rc3: 200 on edge, 404 on stable).
+- Fix: `build-image.sh` removes `omarchy.db` from the root's sync databases before the
+  stable step.
