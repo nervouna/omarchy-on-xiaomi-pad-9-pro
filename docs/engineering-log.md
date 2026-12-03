@@ -2102,6 +2102,14 @@ nothing. Each fix uncovered the next cause:
   with the UDC `configured` (host silent, mode cycle, re-enumerated in 3 s, input cut kept);
   `tools/usb-revive` brought the link back from the Mac over Wi-Fi; after the last natural
   drop (23:16) the link held for 25 minutes with the screen off, through an input resume
-  and a fresh cut. The watchdog has not yet met a natural drop, and the mode cycle was not
-  tried in the hours-old `default` state; whether a reconnect wakes a sleeping Mac is
-  unchecked.
+  and a fresh cut. The mode cycle was not tried in the
+  hours-old `default` state.
+- Left running from 2026-12-01 23:43 to 2026-12-04 01:25 local time, the watchdog fired
+  97 times in 35 outages (fires less than 200 s apart count as one). 21 outages took one
+  fire; the other 14 took 2 to 13, 127 s apart (the rate limit), the longest 25 minutes
+  from first to last fire. The Mac re-enumerated the tablet within 30 s after 87 of the 97
+  fires, so in the long outages the link came up and was silent again at the next checks,
+  the storm pattern. No outage lasted hours any more, but the drops themselves are
+  as frequent as before: the cause is open (#141). The Mac's kernel log was not captured
+  in this time. The Mac has not slept since its boot on 2026-12-02, so whether a
+  reconnect wakes a sleeping Mac is still unchecked.
