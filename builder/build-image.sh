@@ -120,6 +120,9 @@ R=$W/root
 STABLE_CONF=$W/pacman-stable.conf
 sed 's#pkgs.omarchy.org/edge/#pkgs.omarchy.org/stable/#' "$CONF" > "$STABLE_CONF"
 grep -q 'omarchy.org/stable/' "$STABLE_CONF" || { echo "no [omarchy] URL to switch to stable"; exit 1; }
+# pacman -Sy keeps a local database that is newer than the server's. When edge was
+# published after stable, that is edge's, and its file names 404 on the stable URL.
+rm -f "$R"/var/lib/pacman/sync/omarchy.db*
 CONF=$STABLE_CONF install_pkgs "$R" omarchy omarchy-settings
 # One line, so the next channel drift is visible: the installed version must be stable's.
 got=$(pacman --root "$R" -Q omarchy | cut -d' ' -f2)
