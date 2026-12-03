@@ -2084,7 +2084,7 @@ nothing. Each fix uncovered the next cause:
   reports no error, the fault sits on the high-speed link between the Mac's port and the
   tablet's PHY and eUSB2 repeater. The gadget advertises USB2 LPM (`bcdUSB` 0x0210, DCFG
   `LPM_CAP` set, DT has `snps,has-lpm-erratum`, `snps,is-utmi-l1-suspend`), so a failed
-  L1 exit is the leading candidate. Testing it needs `snps,usb2-gadget-lpm-disable` in
+  L1 exit was the leading candidate (ruled out on 2026-12-04, below). The regular switch is `snps,usb2-gadget-lpm-disable` in
   the device tree (a dtbo/kernel change, not tried); the full-speed cap is not reachable
   at runtime (`ssusb/speed` rejects `full-speed`, configfs `max_speed` needs an unbind,
   which this log forbids since 2026-09).
@@ -2105,15 +2105,24 @@ nothing. Each fix uncovered the next cause:
   and a fresh cut. The mode cycle was not tried in the
   hours-old `default` state.
 - Left running from 2026-12-01 23:43 to 2026-12-04 01:25 local time, the watchdog fired
-  97 times in 35 outages (fires less than 200 s apart count as one). 21 outages took one
-  fire; the other 14 took 2 to 13, 127 s apart (the rate limit), the longest 25 minutes
-  from first to last fire. The Mac re-enumerated the tablet within 30 s after 87 of the 97
-  fires, so in the long outages the link came up and was silent again at the next checks,
-  the storm pattern. No outage lasted hours any more, but the drops themselves are
-  as frequent as before: the cause is open (#141). The Mac's kernel log was not captured
-  in this time. The Mac has not slept since its boot on 2026-12-02, so whether a
-  reconnect wakes a sleeping Mac is still unchecked.
-||||||| 2f95ca8
+  97 times in 35 outages (fires less than 200 s apart count as one), 21 of them with one
+  fire. Most of that time is no baseline: from 2026-12-02 02:14 to 2026-12-03 21:42 the
+  tablet was on the cable without charging (#142).
+- The watchdog's reconnect could put the tablet to sleep (found by the daily run of
+  2026-12-03, #92). With the dwc3 `mode` at `none` nothing refuses suspend, and on a cable
+  that does not charge `loa-sleepd` retries it all the time: 10 reconnects in a day were
+  followed within 4 s by a suspend of 30 minutes, until the RTC alarm. While the tablet charges,
+  `usb/online` stays 1 through the cycle and `loa-sleepd` does not try. Fix: the watchdog and
+  `tools/usb-revive` hold `/run/loa-nosleep` from 10 s before the cycle until the gadget is
+  configured; stopping the watchdog in mid-cycle restores the mode and removes the file.
+  Checked on the tablet while charging; not in the #142 state itself.
+- LPM is not needed for a drop (#141). A test module set `usb2_gadget_lpm_disable` and
+  cleared `gadget->lpm_capable` at runtime (branch `exp/usb-lpm-off-141`; dwc3 reads both
+  at the next connect, no partition involved). With DCFG `LPM_CAP` at 0, the Mac still
+  logged `hardware port disabled` in 5 of 8 reconnects, 0.15 to 0.41 s after the
+  configuration was set. The failures were the first five, 28 s apart; the last three held,
+  and so did all 8 control reconnects with LPM back on. So bad phases come and go by
+  themselves, and a comparison has to alternate its variants within one phase.
 
 ### 2026-12-04: the stable install used edge's package database
 

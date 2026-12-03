@@ -13,6 +13,25 @@ miss=0
 last=0
 log() { echo "<5>loa-usb-watchdog: $*" > /dev/kmsg; }
 self() { ip -6 -o addr show dev usb0 scope link 2>/dev/null | awk '{sub("/.*","",$4); print $4}'; }
+# With mode "none" dwc3 no longer refuses suspend. On a cable that does not charge (#142)
+# loa-sleepd keeps retrying it, and the tablet slept for 30 minutes in the gap: hold it
+# off from before the cycle (an attempt already under way takes seconds) until the host
+# has had time to configure the gadget.
+NOSLEEP=/run/loa-nosleep
+held=0
+# Stopped in mid-cycle: do not leave the gadget off or the tablet unable to sleep.
+trap '[ $held = 0 ] || { echo peripheral > $M; rm -f $NOSLEEP; }; exit 0' TERM INT
+reconnect() {
+    [ -e $NOSLEEP ] || { touch $NOSLEEP; held=1; }
+    sleep 10
+    echo none > $M; sleep 3; echo peripheral > $M
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        sleep 1
+        [ "$(cat $U/state 2>/dev/null)" = configured ] && break
+    done
+    [ $held = 0 ] || rm -f $NOSLEEP
+    held=0
+}
 while :; do
     sleep 20
     case "$(cat $U/state 2>/dev/null)" in
@@ -31,6 +50,6 @@ while :; do
     [ -e /var/lib/loa-update/pending ] && continue  # an update trial owns the tablet
     [ $((now - last)) -ge 120 ] || continue
     log "host stopped answering on usb0 (UDC $(cat $U/state)): reconnecting"
-    echo none > $M; sleep 3; echo peripheral > $M
+    reconnect
     last=$now; miss=0
 done
