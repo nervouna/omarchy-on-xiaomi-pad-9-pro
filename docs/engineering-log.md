@@ -2048,6 +2048,82 @@ nothing. Each fix uncovered the next cause:
   fresh install and an updated one would differ.
 - The 4.6.0rc1 compatibility check (patches and overlay paths) is on #132.
 
+### 2026-12-01: the USB link drop is the Mac's xHCI disabling the port (#72)
+
+- Captured from both sides at once: the Mac's kernel log streamed (`log stream --level
+  debug --predicate 'process == "kernel"'`; the persisted log keeps no kernel USB lines),
+  the Mac port's `TransportsActive` and the device's user clients polled every 0.5 s,
+  the tablet's kernel log followed over Wi-Fi.
+- What a drop is: the Mac logs `AppleUSBHostPort::terminateDevice: destroying
+  0x1d6b/0104/0612 (LoA Omarchy shuntian): hardware port disabled`, then a transaction
+  error on the ECM notify endpoint, and one second later switches the USB-C port's USB2
+  transport off (`IOPortTransportStateUSB2::setActive(): active: NO`; `ioreg` then shows
+  `TransportsActive = (CC)` with USB2 still provisioned). The tablet sees nothing: UDC
+  `configured`, `link_state` `On`, nothing in the journal (the `dwc3_event` trace
+  showed no device events at all, not even for resets, so it is no use here). The Mac turns USB2
+  back on only for a new connection, which never comes, so the link stays down until a
+  replug (21 hours on 2026-11-30/12-01). A deliberate unplug looks different on the Mac:
+  `hardware connection lost`, and USB2 comes back as soon as the device pulls up again.
+- Storms: a re-enumerated tablet is disabled again 0.2 to 9 s after `SET_CONFIGURATION`,
+  dozens of times in a row (25 times between 22:55 and 23:03). On the tablet each cycle
+  shows as `Avail curr from USB = 2` (the bus went idle because the port was disabled,
+  not a selective suspend), often `remote wakeup not configured` (the gadget tried to
+  send into the dead bus), then re-enumeration; every reset hangs up
+  `serial-getty@ttyGS0`, which hit its start limit.
+- Ruled out as the cause: Google Chrome, the ChatGPT app and an `adb` server all open the
+  device (each tries an exclusive open right after enumeration: `openGated: ... provider is
+  already opened for exclusive access by pid ...`), but the port was disabled the same way
+  at 23:07:23 and 23:09:00 with Chrome and ChatGPT quit, `adb` gone (`pgrep` empty at
+  23:07:26) and no open attempt logged after 23:01:52. The charger input is not needed
+  for a drop (today's came with the input on), and a cut on a live link (23:39:55) did
+  not drop it; the night runs' drops came about an hour after the cut. Whether the cut
+  edge makes a drop more likely (#96: four drops within seconds of a cut) is not settled. The screen: today's drops came with
+  DPMS off and (at 22:58) on. The kernel: stock and rebuilt behaved the same (2026-11-15).
+  Mac accessory authorization: `TransportsUnauthorized` empty, nothing pending.
+- Not established: why the Mac's xHCI disables the port. Since the tablet's controller
+  reports no error, the fault sits on the high-speed link between the Mac's port and the
+  tablet's PHY and eUSB2 repeater. The gadget advertises USB2 LPM (`bcdUSB` 0x0210, DCFG
+  `LPM_CAP` set, DT has `snps,has-lpm-erratum`, `snps,is-utmi-l1-suspend`), so a failed
+  L1 exit was the leading candidate (ruled out on 2026-12-04, below). The regular switch is `snps,usb2-gadget-lpm-disable` in
+  the device tree (a dtbo/kernel change, not tried); the full-speed cap is not reachable
+  at runtime (`ssusb/speed` rejects `full-speed`, configfs `max_speed` needs an unbind,
+  which this log forbids since 2026-09).
+- Recovery without hands: `mode` none then peripheral on `a600000.ssusb` takes the
+  controller through the unplug path (low-power mode, repeater re-init), and the Mac sees
+  a new connection (verified at 23:03 and 23:07). `soft_connect` alone revived it only
+  minutes after a drop, not after hours.
+- Changes: `loa-usb-watchdog` (pings all nodes on `usb0` every 20 s; when the host that
+  answered before misses three rounds while the UDC says `configured` or `default`, it
+  does that mode cycle, at most every 2 minutes, not while an update trial is pending,
+  never while the bus is suspended (Mac asleep); the cycle keeps a power test's input cut:
+  `suspend_status` 1 and 0 mA before and after); `tools/usb-revive` does the same from the Mac over Wi-Fi;
+  `tools/tssh` points at it; `serial-getty@ttyGS0` has no start limit.
+- Verified on the 8 GB tablet: the watchdog fired end to end when `usb0` was taken down
+  with the UDC `configured` (host silent, mode cycle, re-enumerated in 3 s, input cut kept);
+  `tools/usb-revive` brought the link back from the Mac over Wi-Fi; after the last natural
+  drop (23:16) the link held for 25 minutes with the screen off, through an input resume
+  and a fresh cut. The mode cycle was not tried in the
+  hours-old `default` state.
+- Left running from 2026-12-01 23:43 to 2026-12-04 01:25 local time, the watchdog fired
+  97 times in 35 outages (fires less than 200 s apart count as one), 21 of them with one
+  fire. Most of that time is no baseline: from 2026-12-02 02:14 to 2026-12-03 21:42 the
+  tablet was on the cable without charging (#142).
+- The watchdog's reconnect could put the tablet to sleep (found by the daily run of
+  2026-12-03, #92). With the dwc3 `mode` at `none` nothing refuses suspend, and on a cable
+  that does not charge `loa-sleepd` retries it all the time: 10 reconnects in a day were
+  followed within 4 s by a suspend of 30 minutes, until the RTC alarm. While the tablet charges,
+  `usb/online` stays 1 through the cycle and `loa-sleepd` does not try. Fix: the watchdog and
+  `tools/usb-revive` hold `/run/loa-nosleep` from 10 s before the cycle until the gadget is
+  configured; stopping the watchdog in mid-cycle restores the mode and removes the file.
+  Checked on the tablet while charging; not in the #142 state itself.
+- LPM is not needed for a drop (#141). A test module set `usb2_gadget_lpm_disable` and
+  cleared `gadget->lpm_capable` at runtime (branch `exp/usb-lpm-off-141`; dwc3 reads both
+  at the next connect, no partition involved). With DCFG `LPM_CAP` at 0, the Mac still
+  logged `hardware port disabled` in 5 of 8 reconnects, 0.15 to 0.41 s after the
+  configuration was set. The failures were the first five, 28 s apart; the last three held,
+  and so did all 8 control reconnects with LPM back on. So bad phases come and go by
+  themselves, and a comparison has to alternate its variants within one phase.
+
 ### 2026-12-04: the stable install used edge's package database
 
 - Every image build since 2026-12-01 failed with 404s on pkgs.omarchy.org for

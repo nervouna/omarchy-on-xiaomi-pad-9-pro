@@ -1,0 +1,10 @@
+[Unit]
+Description=LoA USB link watchdog (reconnect when the Mac disables the port, #72)
+After=loa-usb-gadget.service
+Requires=loa-usb-gadget.service
+[Service]
+ExecStart=/usr/lib/loa/usb-watchdog.sh
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target

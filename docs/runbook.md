@@ -116,6 +116,10 @@ tools/install.sh images/omarchy-scratch-DATE.img.zst     # or omarchy-clean-DATE
 - The first boot of a from-scratch image takes ~30 s longer (vendor import).
 - The desktop appears in about a minute. `tools/tssh uptime` should answer: SSH runs over
   the USB gadget network, IPv6 link-local, with no Mac setup.
+  If it later says "ECM interface not found" while the tablet is up, the Mac has disabled
+  the port (#72): `loa-usb-watchdog` on the tablet reconnects by itself, usually in
+  one to two minutes but at times only after several tries, or
+  run `tools/usb-revive` (over Wi-Fi, `shuntian.local`); a replug always works.
   SSH is key-only (`PasswordAuthentication` and `KbdInteractiveAuthentication` are
   off in `/etc/ssh/sshd_config.d/10-loa.conf`): root logs in with the install key,
   and the `omarchy` user needs a public key in `~/.ssh/authorized_keys` first.
