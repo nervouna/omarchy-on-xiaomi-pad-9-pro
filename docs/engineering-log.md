@@ -2136,3 +2136,27 @@ nothing. Each fix uncovered the next cause:
   for edge's files (rc3: 200 on edge, 404 on stable).
 - Fix: `build-image.sh` removes `omarchy.db` from the root's sync databases before the
   stable step.
+
+### 2026-12-04: with another USB cable the link holds (#72)
+
+- The owner put another cable between the Mac and the 8 GB tablet at 02:25 local time: same
+  port on the Mac, same tablet boot, kernel and gadget.
+
+  | Check | Old cable | New cable |
+  |---|---|---|
+  | Reconnects 28 s apart that the Mac disabled | 5 of 16 | 0 of 30 |
+  | Watchdog fires, link left alone, charging | 14 in 6.9 h | 0 in 10.8 h |
+
+- The 10.8 hours (02:40 to 13:30) were all with the screen off (`loa-digest` samples). The
+  Mac's kernel log, streamed throughout, has no `terminateDevice` line for the tablet.
+- Then eight charger-input cuts, 90 s each with 60 s between them, screen off, charge 100 %:
+  the Mac answered a ping on `usb0` in all 41 checks (5, 45 and 85 s into each cut, 5 and
+  55 s after it), the UDC stayed `configured`, and the Mac disabled nothing. So the cut
+  edge alone does not drop a good link (the open question of 2026-12-01).
+- Conclusion: the old cable, or how it sat in the connectors, is the likely cause. It fits
+  a fault on the high-speed link that neither controller reports. Not proven: bad phases
+  came and went by themselves on the old cable too, and it was not put back to see the
+  drops return. Not tested on the new cable: long cuts, and the screen on for hours.
+- `loa-usb-watchdog` stays as a safety net. If the drops return, try another cable, then
+  another port on the Mac, then the eUSB2 repeater's tuning in debugfs (`usb2_preem`,
+  `usb2_equ`, `squelch_u`).
