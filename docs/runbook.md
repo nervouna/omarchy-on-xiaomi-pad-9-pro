@@ -120,6 +120,7 @@ tools/install.sh images/omarchy-scratch-DATE.img.zst     # or omarchy-clean-DATE
   the port (#72): `loa-usb-watchdog` on the tablet reconnects by itself, usually in
   one to two minutes but at times only after several tries, or
   run `tools/usb-revive` (over Wi-Fi, `shuntian.local`); a replug always works.
+  If it keeps happening, try another cable: that stopped it on the 8 GB tablet (2026-12-04).
   SSH is key-only (`PasswordAuthentication` and `KbdInteractiveAuthentication` are
   off in `/etc/ssh/sshd_config.d/10-loa.conf`): root logs in with the install key,
   and the `omarchy` user needs a public key in `~/.ssh/authorized_keys` first.
