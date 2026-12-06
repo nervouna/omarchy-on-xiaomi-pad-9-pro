@@ -2,3 +2,8 @@
 # for every Omarchy user by /usr/lib/loa/omarchy-post-upgrade.sh whenever the
 # omarchy packages are installed or upgraded. Format: <id>  <reason>
 1788124236  disables sshd when the Omarchy user has no authorized key; the tablet's USB SSH (root, key-only) is its recovery path; stays skipped because a failed name match would disable sshd, and password logins are closed by /etc/ssh/sshd_config.d/10-loa.conf
+1795834060  moves Plymouth to Omarchy's initramfs splash and SDDM to greetd, and ends in omarchy-update-boot-splash, whose mkinitcpio -P fails here (no initramfs) and stops the migration queue
+1789747667  omarchy-realtime-repair installs rtkit, waits for its realtime budget and restarts PipeWire; any failure stops the queue, and RTKit failed on this tablet before (the overlay keeps module.rt = false for PipeWire clients)
+1795784791  sets THP to madvise and runs journalctl --vacuum-size=100M, which deletes the 2 GB of journal the overlay keeps as evidence of spontaneous resets (50-loa-size.conf)
+1795441583  enables omarchy-shutdown-ramfs.timer for mkinitcpio-generate-shutdown-ramfs.service, which does not exist without mkinitcpio
+1795602376  sticky offer to make Google Chrome the default browser; Chrome does not read /etc/chromium-flags.conf, which holds the tablet's GPU flags, and is untested here

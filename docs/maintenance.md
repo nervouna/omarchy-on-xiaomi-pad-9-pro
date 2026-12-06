@@ -33,10 +33,11 @@ What the tablet adds (all in `rootfs-overlay/`):
 | Piece | Why |
 |---|---|
 | `IgnorePkg = aquamarine` + `/etc/pacman.d/hooks/10-loa-aquamarine-guard.hook` | Our Aquamarine is patched (below). When a new Hyprland needs a newer Aquamarine, pacman would install the stock one under `--noconfirm`; the guard aborts the whole transaction instead, with a message. Rebuild ours, install it with `LOA_AQUAMARINE=1 pacman -U ...`, update again |
-| `/etc/pacman.d/hooks/95-loa-omarchy.hook` -> `/usr/lib/loa/omarchy-post-upgrade.sh` | After every Omarchy package change and every overlay install (`tools/apply-overlay.sh`, `loa-update`; there with `LOA_NO_HOME=1` unless it is the first install, so it writes nothing under `/home` and lists the skipped migrations still to mark instead): adds the `loa.lua` loader to `default/hypr/omarchy.lua`, re-applies `/usr/share/loa/omarchy/patches/*.patch` (a patch that stops applying is reported: check whether upstream fixed it), marks the migrations in `/usr/share/loa/omarchy/migrations-skip` as done, and lists pending migrations that touch boot, kernel modules, sshd or groups. Omarchy detects this tablet as `aarch64-qualcomm` (a Snapdragon laptop), so read those before they run |
+| `/etc/pacman.d/hooks/95-loa-omarchy.hook` -> `/usr/lib/loa/omarchy-post-upgrade.sh` | After every Omarchy package change and every overlay install (`tools/apply-overlay.sh`, `loa-update`; there with `LOA_NO_HOME=1` unless it is the first install, so it writes nothing under `/home` and lists the skipped migrations still to mark instead): adds the `loa.lua` loader to `default/hypr/omarchy.lua`, re-applies `/usr/share/loa/omarchy/patches/*.patch` (a patch that stops applying is reported: check whether upstream fixed it), marks the migrations in `/usr/share/loa/omarchy/migrations-skip` as done, and lists pending migrations that touch boot, kernel modules, sshd or groups. Omarchy up to 4.5 detects this tablet as `aarch64-qualcomm` (a Snapdragon laptop), 4.6 as plain `aarch64` (it asks for UEFI, which this tablet does not have), so read those before they run |
 | `/usr/lib/loa/omarchy-menu-audit.py` (run by the post-upgrade script and apply-overlay) + `/usr/share/loa/omarchy/menu-hide` | Omarchy 4.0.6's menu offers its x86_64 catalogue on ARM. The audit reads each Install entry and the scripts it calls, checks their packages with `pacman -Sp` (AUR fallbacks: the AUR's `arch`), and hides the entries that can't work by setting `when` to `false` (original kept in `loaWhen`, the reason in `loaHidden`). `menu-hide` adds what no package check sees (no kernel headers for DKMS). Hidden entries come back by themselves once their packages resolve. Run it without `--apply` for a report. It changes nothing while pacman has no sync databases (a fresh image has none until `pacman -Syy`) |
 | `/etc/pacman.d/hooks/30-loa-chrome-sandbox.hook` -> `/usr/lib/loa/chrome-sandbox.sh` | The kernel has no user namespaces, so Chromium and Electron apps need their `chrome-sandbox` setuid root and abort otherwise. Fixes any that a package installs without the bit, and hands a package tree owned by a stray uid to root |
-| plymouth units masked (`/etc/systemd/system/plymouth-*.service` -> /dev/null) | `omarchy-settings` depends on plymouth; with no initramfs or LUKS here it would only take DRM master from the stage 1 splash and Hyprland at boot and shutdown |
+| plymouth: drop-ins `/etc/systemd/system/plymouth-{halt,kexec,poweroff,reboot}.service.d/10-loa-off.conf` (`ConditionPathExists=!/usr/share/loa`), the other plymouth units masked (`/etc/systemd/system/plymouth-*.service` -> /dev/null) | `omarchy-settings` depends on plymouth; with no initramfs or LUKS here it would only take DRM master from the stage 1 splash and Hyprland at boot and shutdown. `omarchy-settings` 4.6 ships the four shutdown units as full overrides in `/etc`, and Omarchy's update moves an unowned file there away, so a `/dev/null` mask would vanish; a drop-in survives and also turns off plymouth's own unit in `/usr/lib` (4.5). `tools/overlay-install.sh` removes the old links for those four, and only a link to `/dev/null` |
+| `/etc/pacman.d/hooks/90-omarchy-boot-splash.hook` -> /dev/null | Masks `omarchy`'s hook of the same name (pacman's way to disable a hook). It runs `omarchy-update-boot-splash` after an upgrade of sway, seatd, quickshell or libwlroots-0.20, which calls `mkinitcpio -P`; mkinitcpio is not installed, because the tablet boots without an initramfs |
 | `/usr/lib/loa/setup-omarchy-repo.sh` + the wrapper `/usr/local/bin/omarchy-hook` | Omarchy 4.0.6's `omarchy-refresh-pacman` (Update > Channel, reinstall) copies its **x86_64** template on ARM (no `[alarm]`, `[multilib]`); the wrapper runs it for `pre-refresh-pacman` and puts back the aarch64 channel and `IgnorePkg` before it upgrades |
 
 The post-upgrade script only notices a patch that stops applying. A patch whose
@@ -44,12 +45,11 @@ upstream fix leaves the patched lines alone keeps applying, so drop such a patch
 by hand once its fix is installed: delete the file and add its path to the
 "dropped patches" list in `tools/overlay-install.sh`, which takes the change out
 of the installed Omarchy files again and removes the patch from the tablets.
-`0006`, `0007` and `0008` went that way with Omarchy 4.5 (2026-11-11).
+`0006`, `0007` and `0008` went that way with Omarchy 4.5 (2026-11-11); `0005` and `0009` went that way with Omarchy 4.6.
 
-`0009` (bluetooth-power) is ours: Omarchy 4.5 turns Bluetooth off with
-`rfkill block bluetooth`, which also blocks the chip's `bt_power` switch and kills
-the stock HAL. The patch blocks only the controller (`hci0`). Keep it until
-upstream stops blocking every Bluetooth switch.
+A stable bump applies the new overlay before `omarchy update` (patches the new
+release made unnecessary are kept until then, with a `kept` line) and once more
+after it, which removes them.
 
 Before a large update, tar the root to `/var/backups` (ext4: Omarchy's Snapper
 snapshots don't exist here), as in "Backups" below without piping it off the
@@ -498,6 +498,9 @@ Keep backups out of this repository: they hold secrets.
 - zram (`loa-zram.service`, zstd, sized to RAM; zram-generator is masked because systemd sees no udev device events here) and earlyoom
   (`/etc/default/earlyoom`) are the safety net. systemd-oomd can't work here:
   the bootloader sets `cgroup_disable=pressure`.
+- zram swappiness 150 lives in `/etc/sysctl.d/zzz-loa-zram.conf`, which sorts after
+  Omarchy's sysctl files (`99-omarchy-sysctl.conf`, swappiness 1 since 4.6, and
+  `zz-omarchy-low-memory.conf`, 100).
 - The journal is capped at 500 MB, because the keyboard driver logs every touchpad packet.
 
 ## CPU frequency
@@ -550,8 +553,9 @@ Keep backups out of this repository: they hold secrets.
   `/run/user/1000/loa-idle-dim` exists, and writes the earlier value back without
   learning a bias), after 2 min the screen switches off and `loa-sleepd` suspends. The
   screensaver never starts, because the screen is off before Omarchy's 150 s
-  (`idle.screensaver` in `~/.config/omarchy/shell.json`) and patch 0005 keeps it from
-  launching on a dark screen: keep the second timeout below that value.
+  (`idle.screensaver` in `~/.config/omarchy/shell.json`): keep the second timeout below
+  that value. Patch 0005 is gone: from Omarchy 4.6 the native screensaver no longer
+  relights a display that is off (upstream's finding, checked on the tablet under #98).
 - On external power: Omarchy's screensaver at 150 s, screen off 5 min after that
   launch (it counts as activity), so 7.5 min after the last input.
 - The power key and the cover wake the screen without hypridle seeing input, so

@@ -106,18 +106,23 @@ if [ -n "$FIRST" ] && [ -f $B ] && grep -q '^cpu_sensor = "Auto"' $B; then
     fi
 fi
 
-# 4c. Omarchy patches dropped from the overlay (fixed in Omarchy 4.5). A dropped
-# patch that is still applied is taken out again first, or the installed file
-# would keep our change until the next Omarchy package update. An install older
-# than 4.5 (or the copied tree, which has no package) still needs them: there
-# they stay until it is updated.
+# 4c. Omarchy patches dropped from the overlay, each with the Omarchy version
+# that makes it unnecessary (0006-0008: 4.5, 0005 and 0009: 4.6). A dropped patch
+# that is still applied is taken out again first, or the installed file would
+# keep our change until the next Omarchy package update. An install older than
+# the entry's version (or the copied tree, which has no package) still needs the
+# patch: there it stays until Omarchy is updated, and the overlay that follows
+# that update removes it.
 ov=$(pacman -Q omarchy 2>/dev/null | cut -d' ' -f2)
-for t in /usr/share/loa/omarchy/patches/0006-shell-let-cloned-menus-see-their-kinds-through-the-panel-model.patch \
-         /usr/share/loa/omarchy/patches/0007-font-set-restore-the-notification-glyph-and-keep-pgrep-quiet.patch \
-         /usr/share/loa/omarchy/patches/0008-restart-shell-wait-for-the-notification-service.patch; do
+for e in 0006-shell-let-cloned-menus-see-their-kinds-through-the-panel-model.patch:4.5.0 \
+         0007-font-set-restore-the-notification-glyph-and-keep-pgrep-quiet.patch:4.5.0 \
+         0008-restart-shell-wait-for-the-notification-service.patch:4.5.0 \
+         0005-screensaver-don-t-launch-while-every-display-is-off.patch:4.6.0 \
+         0009-bluetooth-power-block-the-controllers-not-the-power-switch.patch:4.6.0; do
+    t=/usr/share/loa/omarchy/patches/${e%:*}; need=${e##*:}
     [ -e $t ] || continue
-    if [ -z "$ov" ] || [ "$(vercmp "$ov" 4.5.0)" -lt 0 ]; then
-        echo "kept $t (Omarchy ${ov:-without a package} still needs it; update to 4.5 first)"; continue
+    if [ -z "$ov" ] || [ "$(vercmp "$ov" $need)" -lt 0 ]; then
+        echo "kept $t (Omarchy ${ov:-without a package} still needs it; update to $need first)"; continue
     fi
     n=$((n + 1)); echo "remove dropped $t"
     [ $MODE = apply ] || continue
@@ -132,10 +137,22 @@ for t in /usr/share/loa/omarchy/patches/0006-shell-let-cloned-menus-see-their-ki
 done
 
 # 4a. Legacy system files dropped from the overlay.
-for t in /usr/share/loa/X11/Xresources /usr/lib/loa/loa-xresources.sh; do
+for t in /usr/share/loa/X11/Xresources /usr/lib/loa/loa-xresources.sh /etc/sysctl.d/99-loa-zram.conf; do
     [ -e $t ] || continue
     n=$((n + 1)); echo "remove dropped $t"
     [ $MODE = apply ] && { backup $t; rm -f $t; rmdir "$(dirname $t)" 2>/dev/null || true; }
+done
+
+# 4d. The /dev/null masks of Plymouth's halt, kexec, poweroff and reboot units
+# are replaced by drop-ins (the overlay no longer ships the links): since Omarchy
+# 4.6, omarchy-settings owns these paths in /etc, and Omarchy's update would move
+# the unowned links away and let Plymouth run at shutdown. Only a link to
+# /dev/null goes: a regular file there is the package's and is never touched.
+for u in halt kexec poweroff reboot; do
+    t=/etc/systemd/system/plymouth-$u.service
+    [ -L $t ] && [ "$(readlink $t)" = /dev/null ] || continue
+    n=$((n + 1)); echo "remove superseded $t (a drop-in turns the unit off now)"
+    [ $MODE = apply ] && { backup $t; rm -f $t; }
 done
 
 # 4. Legacy: LoA drop-ins that used to live in the home dir (now in /etc).

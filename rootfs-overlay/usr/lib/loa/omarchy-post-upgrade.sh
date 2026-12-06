@@ -9,8 +9,9 @@
 #     (LOA_NO_HOME=1, set by an overlay update: nothing is written under /home,
 #     the ones still to mark are listed);
 #  3. list pending migrations that touch boot, kernel modules, sshd or groups,
-#     for review before `omarchy-migrate` runs them (Omarchy detects this tablet
-#     as a Snapdragon laptop, aarch64-qualcomm);
+#     for review before `omarchy-migrate` runs them (Omarchy up to 4.5 detects
+#     this tablet as a Snapdragon laptop, aarch64-qualcomm; 4.6 as plain aarch64,
+#     because it asks for UEFI and this tablet has none);
 #  4. drop /usr/local/bin links into /usr/share/omarchy/bin left by the copied
 #     (pre-package) install: the package puts its commands in /usr/bin, and
 #     links to commands upstream has since removed would dangle;
@@ -78,7 +79,7 @@ for home in /home/*; do
     done
     for m in /usr/share/omarchy/migrations/*.sh; do
         [ -f "$m" ] && [ ! -e "$st/migrations/$(basename "$m")" ] || continue
-        grep -qE 'qualcomm|qcom|limine|mkinitcpio|modprobe|sshd|gpasswd|usermod|systemctl +(disable|mask)' "$m" &&
+        grep -qE 'qualcomm|qcom|limine|mkinitcpio|initcpio|boot-splash|boot-rebuild|modprobe|sshd|gpasswd|usermod|systemctl +(disable|mask)' "$m" &&
             echo "LoA: review pending migration $(basename "$m" .sh) ($(basename "$home")): $(grep -m1 '^echo' "$m" | cut -c7- | tr -d '"')"
     done
 done
