@@ -796,9 +796,9 @@ One summary a day of what the tablet did, for the weekly planning run
 - Retention: digests and samples older than 35 days are deleted by the digest run.
 - On the Mac: `tools/fetch-digests.sh` copies new digests from the tablet on the
   cable into `${XDG_STATE_HOME:-~/.local/state}/loa-digest/<hostname>-<RAM>g/`
-  (nominal RAM: `shuntian-8g`, `shuntian-12g`) and prints the newest digest's date and
-  age per tablet; with no tablet reachable it says so and still exits 0. Pull only:
-  the tablet holds no destination or credential.
+  (nominal RAM; today `shuntian-8g` and `tian-12g`, the 12 GB tablet was renamed) and
+  prints the newest digest's date and age per tablet; with no tablet reachable it says so
+  and still exits 0. Pull only: the tablet holds no destination or credential.
 - Left out on purpose: window titles, command lines, file names under `/home`, URLs,
   SSIDs, MAC and IP addresses, serial numbers, typed text, boot and machine IDs. Every
   journal string goes through one filter before it is written (`scrub()`, tested in

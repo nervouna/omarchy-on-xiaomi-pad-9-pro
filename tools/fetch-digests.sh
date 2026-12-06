@@ -5,8 +5,8 @@
 #   tools/fetch-digests.sh
 #   TSSH=<main checkout>/tools/tssh tools/fetch-digests.sh    (from a worktree)
 # Digests land in ${XDG_STATE_HOME:-~/.local/state}/loa-digest/<hostname>-<RAM>g/;
-# both tablets are called shuntian, so the nominal RAM size (8 or 12) tells them
-# apart. No tablet reachable is not an error: the ages are printed all the same.
+# both tablets may carry the image's hostname (shuntian), so the nominal RAM size
+# (8 or 12) tells them apart. No tablet reachable is not an error: the ages are printed all the same.
 D=$(cd "$(dirname "$0")/.." && pwd)
 TSSH=${TSSH:-$D/tools/tssh}
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/loa-digest
