@@ -2160,3 +2160,19 @@ nothing. Each fix uncovered the next cause:
 - `loa-usb-watchdog` stays as a safety net. If the drops return, try another cable, then
   another port on the Mac, then the eUSB2 repeater's tuning in debugfs (`usb2_preem`,
   `usb2_equ`, `squelch_u`).
+
+### 2026-12-06: hypridle stopped and resumed under load does not reset the tablet (#129)
+
+- Attended, on the 8 GB tablet (`nitian2`, uptime 6 days, on the cable and charging, so the
+  same idle path as the reset of 2026-11-26: only the 300 s `off` step acts). Two cycles of:
+  a tap on the lit screen, `pkill -STOP -x hypridle`, a python3 load in a transient unit
+  (2.7 GB touched; one busy process, then eight), 570 s, load stopped, `pkill -CONT` 4 s
+  later, 180 s of polling `boot_id` and DPMS. `dmesg -w` and `journalctl -f` streamed to the
+  Mac over the USB link throughout.
+- hypridle fired its expired timeouts within 0.1 s of SIGCONT and the screen went off at
+  once, both times. The second cycle logged the original's `llcc_slice_putd+0x34/0x44`
+  warning with the same stack (task `Hyprland`, `msm_atomic_commit` -> `msm_runtime_resume`
+  -> `_disp_cache_state_set`). No reset in either cycle; pstore empty.
+- So the resume sequence and the warning are not enough on their own. Not covered: a stop of
+  hours, the charger input cut (the original was discharging), heat after a GPU benchmark,
+  heavy I/O after the screen-off.
