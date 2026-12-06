@@ -13,7 +13,8 @@ for i in $(seq 120); do
 done
 [ -s $R/data/bthci.path ] || { kill $BRIDGE; exit 1; }
 # Unblock the chip's power switch (bt_power) only: blocking it kills the stock
-# HAL. hci0's own switch is the user's on/off (Omarchy patch 0009); systemd-rfkill
+# HAL. hci0's own switch is the user's on/off (omarchy-bluetooth-power blocks only
+# hci* switches since Omarchy 4.6, patch 0009 before); systemd-rfkill
 # restores it when btattach creates hci0, so leave it alone.
 for id in $(rfkill -n -o ID,DEVICE list bluetooth 2>/dev/null | awk '$2 !~ /^hci/ { print $1 }'); do
     rfkill unblock "$id"
