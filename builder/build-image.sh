@@ -7,6 +7,8 @@
 #
 #   builder/build-image.sh [OUTDIR]        (default OUTDIR: images/)
 #
+# Writes the image and the patched Aquamarine package (aquamarine-*.pkg.tar.zst,
+# to install on a tablet with LOA_AQUAMARINE=1 pacman -U) to OUTDIR.
 # Runs as root on native ARM64 Arch Linux ARM with git, e2fsprogs and zstd: a disposable container, a GitHub ARM runner, or a tablet
 # that already runs this port. Work directory: $LOA_BUILD_WORK
 # (default /var/tmp/loa-build), removed on success.
@@ -90,7 +92,6 @@ fetch() {  # dir repo rev: shallow checkout of one exact commit or tag
 log "sources"
 fetch "$W/src/mesa" "$MESA_REPO" "$MESA_REV"
 fetch "$W/src/aquamarine" "$AQUAMARINE_REPO" "refs/tags/$AQUAMARINE_TAG"
-git -C "$W/src/aquamarine" apply "$D"/patches/aquamarine-0001-*.patch
 
 log "build root (disposable)"
 mkdir -p "$W/builder"; root_up "$W/builder"
@@ -103,9 +104,9 @@ install_pkgs "$W/builder" base base-devel git meson ninja cmake pkgconf \
     libx11 libxcb byacc flex hyprwayland-scanner hyprutils libdisplay-info libinput \
     seatd pixman hwdata mesa aquamarine
 mkdir -p "$W/builder/build"
-cp -a "$W/src/mesa" "$W/src/aquamarine" "$W/builder/build/"
+cp -a "$W/src/mesa" "$W/src/aquamarine" "$D/patches" "$W/builder/build/"   # in-builder.sh applies the patches
 install -m 755 "$D/builder/in-builder.sh" "$W/builder/build/in-builder.sh"
-in_root "$W/builder" /build/in-builder.sh "$JOBS" "${AQUAMARINE_TAG#v}" "$AQUAMARINE_PKGREL"
+in_root "$W/builder" /build/in-builder.sh "$JOBS" "${AQUAMARINE_TAG#v}" "$AQUAMARINE_PKGREL" "$AQUAMARINE_OMARCHY_BASE"
 
 log "target root"
 mkdir -p "$W/root"; root_up "$W/root"
@@ -130,6 +131,31 @@ want=$(pacman --root "$R" --config "$STABLE_CONF" -Si omarchy | awk '$1=="Versio
 echo "omarchy $got installed from the stable channel (stable has $want); omarchy-settings $(pacman --root "$R" -Q omarchy-settings | cut -d' ' -f2)"
 [ "$got" = "$want" ] || { echo "installed omarchy $got is not stable's $want"; exit 1; }
 mkdir -p "$R/var/tmp/loa-build"
+# Every symbol the installed Hyprland imports that the stock Aquamarine defines,
+# strong or weak, must be defined by ours. Checked in the target root, which has
+# Hyprland, the stock library (in-target.sh replaces it) and nm (base-devel).
+cp -a "$W/builder/build/aq-pkg/usr/lib" "$R/var/tmp/loa-build/aq-lib"
+in_root "$R" bash -s <<'EOF'
+set -euo pipefail
+H=/usr/bin/Hyprland OURS=/var/tmp/loa-build/aq-lib T=$(mktemp -d)
+so=$(readelf -d "$H" | sed -n 's/.*(NEEDED).*\[\(libaquamarine\.so[^]]*\)\]$/\1/p')
+if [ -z "$so" ] || [ ! -e "/usr/lib/$so" ] || [ ! -e "$OURS/$so" ]; then
+    echo "aquamarine imports: cannot compare: Hyprland needs '${so:-no libaquamarine}', stock /usr/lib/$so, ours $OURS/$so"; exit 1
+fi
+nm -D --undefined-only "$H" > "$T/hyprland.nm"
+nm -D --defined-only "/usr/lib/$so" > "$T/stock.nm"
+nm -D --defined-only "$OURS/$so" > "$T/ours.nm"
+for x in hyprland stock ours; do
+    awk '{ print $NF }' "$T/$x.nm" | LC_ALL=C sort -u > "$T/$x"
+done
+LC_ALL=C comm -12 "$T/hyprland" "$T/stock" > "$T/wanted"
+LC_ALL=C comm -23 "$T/wanted" "$T/ours" > "$T/missing"
+n=$(wc -l < "$T/wanted") m=$(wc -l < "$T/missing")
+echo "aquamarine imports: Hyprland $(pacman -Q hyprland | cut -d' ' -f2) imports $n symbols that the stock $(pacman -Q aquamarine | cut -d' ' -f2) $so defines; ours lacks $m"
+[ "$n" -gt 0 ] || { echo "aquamarine imports: Hyprland imports nothing from the stock $so: cannot compare"; exit 1; }
+[ "$m" = 0 ] || { sed 's/^/aquamarine imports: missing /' "$T/missing"; exit 1; }
+EOF
+rm -rf "$R/var/tmp/loa-build/aq-lib"
 cp "$W/builder/build/out/"*.pkg.tar.zst "$R/var/tmp/loa-build/"
 ls "$D"/images/pkgs/*.pkg.tar.zst >/dev/null 2>&1 && cp "$D"/images/pkgs/*.pkg.tar.zst "$R/var/tmp/loa-build/"
 install -d "$R/opt/omarchy-android"
@@ -176,5 +202,6 @@ e2fsck -fy "$IMG" >/dev/null || [ $? -le 1 ]
 zstd -q -T0 -3 --rm "$IMG"
 (cd "$OUT" && sha256sum "$(basename "$IMG").zst" > "$(basename "$IMG").zst.sha256")
 cp "$W/root/var/lib/loa-build-packages.txt" "$OUT/omarchy-scratch-$STAMP.packages.txt" 2>/dev/null || true
+cp "$W/builder/build/out/"aquamarine-*.pkg.tar.zst "$OUT/"
 if findmnt -rn -o TARGET | grep -q "^$W"; then echo "mounts left under $W; not removing it"; else rm -rf --one-file-system "$W"; fi
 log "done: $IMG.zst ($(du -h "$IMG.zst" | cut -f1))"
