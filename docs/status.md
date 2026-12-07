@@ -1,6 +1,6 @@
 # Native Omarchy port status
 
-Last updated: 2026-11-15
+Last updated: 2026-12-07
 
 ## Goal
 
@@ -19,6 +19,13 @@ patched Aquamarine 0.16.0-100, quickshell 0.3.2. On 4.5 the owner has verified t
 display, touch, keyboard cover, sound, power key, charging and the Omarchy menu. The
 pen and Bluetooth headphones are not yet re-checked on 4.5
 ([#38](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/38)).
+
+On 2026-12-07 the 8 GB tablet took Omarchy 4.6.0-1 through `omarchy update`: Hyprland
+0.57.2-12 and patched Aquamarine 0.16.0-1.3.1, now built on Omarchy's own Aquamarine
+patch series ([#146](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/146)).
+Checked over SSH: the desktop session, the panel mode, Wi-Fi, Bluetooth, the Speakers sink
+and the Mesa libraries. The owner's checks of display, touch, pen, keyboard cover and
+sound on 4.6 are still open. The 12 GB tablet has not taken 4.6 yet.
 
 | Area | State |
 | --- | --- |
@@ -46,7 +53,7 @@ pen and Bluetooth headphones are not yet re-checked on 4.5
 | App launching (uwsm) | works (*user*) |
 | Charging: battery auth (batterysecret), PPS fast charge via charge pumps | works: ~34 W with a Xiaomi 55 W adapter; adapter auth for full power in progress ([#16](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/16)) |
 | Omarchy setup menu (nvim) and default-agent picker (mise; agents via `mise use -g`) | works |
-| Omarchy updates the upstream way (`omarchy update`: Omarchy's own aarch64 packages, its ALARM snapshot, its migrations) | works; both test tablets run 4.5.0-3 since their 2026-11-11 reinstalls (the 4.0.6 update of 2026-10-22 is superseded). Omarchy patches left: 0003, 0005, 0009; [#43](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/43) drops 0006-0008 |
+| Omarchy updates the upstream way (`omarchy update`: Omarchy's own aarch64 packages, its ALARM snapshot, its migrations) | works; the 8 GB tablet runs 4.6.0-1 since 2026-12-07, after a fixed Aquamarine build ([#151](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/151)). Omarchy patches left: 0003 (0006-0008 went with 4.5, 0005 and 0009 with 4.6) |
 | Xiaomi Focus Pencil Pro: BLE pairing, pointer (hover/tap/drag), double tap = right click | works (*user*); pinch/swipes unused for now; motion sensors, haptics, pressure open ([#20](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/20)) |
 | Ambient light sensor (auto-brightness, own SSC client) | works (*user*) |
 | Cameras ([#21](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/21)), modem ([#22](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/22)), other sensors and auto-rotate ([#18](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/18)) | not attempted |
