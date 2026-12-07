@@ -2219,8 +2219,9 @@ nothing. Each fix uncovered the next cause:
     - vendor driver lines (#103);
     - failed starts of the browser prewarm and the portals, all during the crash loop (they run now);
     - `Failed to find module 'ntsync'`: migration 1795872650 writes
-      `/etc/modules-load.d/ntsync.conf`, and the vendor kernel has no such module;
-      `systemd-modules-load` logs it but does not fail.
+      `/etc/modules-load.d/ntsync.conf`, and the vendor kernel has no module of that
+      name. Its `mi_ntsync` module already provides `/dev/ntsync`, and
+      `systemd-modules-load` logs the line but does not fail.
   - 910 packages before the update, 905 after.
 - #98: with the screen off (`hyprctl eval 'hl.dispatch(hl.dsp.dpms({ action = "off" }))'`;
   the old `hyprctl dispatch dpms off` is a Lua syntax error since Hyprland 0.57),
@@ -2228,6 +2229,11 @@ nothing. Each fix uncovered the next cause:
   stayed false. So the native screensaver no longer relights a display that is off.
 - #99: `omarchy-bluetooth-power off` soft-blocks only `hci0`. `bt_power` stays unblocked, and
   BlueZ reports `Powered: no`. `on` brings it back to `Powered: yes`.
+- Update release 20261207-1 (from `main` at 722c338) canaried on the same tablet: the tar's
+  sha256 matched the release notes; after the reboot the desktop, the touch devices, the
+  Speakers sink and Wi-Fi were up; the update confirmed itself 10 minutes after the desktop
+  came up; `loa-update check --tag` passed. The kernel pin is unchanged since 20261127-1,
+  so it was promoted.
 - Not checked: display, touch, pen, keyboard cover and sound by the owner; the dock that
   stays hidden until the pointer reaches the edge (migration 1796068911) with touch only;
   Chromium's VA-API flags (1795778751); an external display; suspend and resume on 4.6.
