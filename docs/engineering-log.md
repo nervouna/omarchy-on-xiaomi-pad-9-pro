@@ -2238,7 +2238,7 @@ nothing. Each fix uncovered the next cause:
   stays hidden until the pointer reaches the edge (migration 1796068911) with touch only;
   Chromium's VA-API flags (1795778751); an external display; suspend and resume on 4.6.
 
-## 2026-12-07: Aquamarine rebuilt on Omarchy's 0.16.0-1.4 (#165)
+### 2026-12-07: Aquamarine rebuilt on Omarchy's 0.16.0-1.4 (#165)
 
 - Omarchy published `aquamarine 0.16.0-1.4` on aarch64 stable and edge the same day as our
   first build on its series. It adds `aquamarine-0001-gbm-egl-fallback.patch`: a second
