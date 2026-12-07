@@ -2176,3 +2176,17 @@ nothing. Each fix uncovered the next cause:
 - So the resume sequence and the warning are not enough on their own. Not covered: a stop of
   hours, the charger input cut (the original was discharging), heat after a GPU benchmark,
   heavy I/O after the screen-off.
+
+### 2026-12-07: ask for the sink role when left as power source towards the Mac (#153)
+
+- #142 problem 1: twice in a week (2026-12-01, 2026-12-06), after the Mac restarted, the port
+  read `power_role` `[source] sink`, `data_role` `host [device]`, `usb/online` 0 while the
+  gadget was configured again. `echo sink > /sys/class/typec/port0/power_role` as root
+  returned 0, and 6 s later the port read `source [sink]`, battery Charging, link held.
+- New `loa-typec-sink` (Python, polls every 5 s, no uevent relied on): writes `sink` after
+  10 s of source + device + a configured UDC + no power test; at most 3 requests 30 s apart
+  per episode (ends at sink or no configured UDC); unknown or unreadable values never write;
+  a write error counts as a request. Unit tests with fake sysfs trees in
+  `tools/test_loa_typec_sink.py`.
+- Cause not established (vendor PD stack, ucsi-glink, see the 2026-10 pd-auth entries); the
+  workaround is specific to this port. Not yet run on a tablet.
