@@ -2,6 +2,8 @@
 # Omarchy's [omarchy] repo). Derived from the working tablets minus personal
 # apps. AUR-only extras (fakeroot-tcp, yay-bin) are added from images/pkgs/ if
 # present (docs/maintenance.md). aquamarine is replaced by our patched build.
+# omarchy and omarchy-settings are not listed here: build-image.sh installs them
+# from the stable channel (edge serves release candidates, #132).
 adwaita-cursors
 adwaita-icon-theme
 alsa-utils
@@ -17,6 +19,8 @@ bolt
 brightnessctl
 btop
 chromium
+cmake
+crun
 cups
 cups-filters
 cups-pk-helper
@@ -29,11 +33,11 @@ dosfstools
 dua-cli
 earlyoom
 ell
-evince
 evtest
 exfatprogs
 expac
 eza
+fantasi
 fastfetch
 fcitx5
 fcitx5-chinese-addons
@@ -43,9 +47,12 @@ fcitx5-pinyin-zhwiki
 fcitx5-qt
 fd
 ffmpegthumbnailer
+flowtunes
+folio
 foot
 fzf
 gawk
+ghostscript
 git
 glslang
 gnome-disk-utility
@@ -54,6 +61,7 @@ gnome-themes-extra
 gpm
 gpu-screen-recorder
 grim
+gst-plugin-pipewire
 gtk4-layer-shell
 gum
 gvfs
@@ -68,7 +76,6 @@ hyprpicker
 hyprsunset
 imagemagick
 impala
-imv
 inetutils
 inotify-tools
 inxi
@@ -76,6 +83,7 @@ iw
 iwd
 jq
 kdenlive
+kmscon
 lazydocker
 lazygit
 less
@@ -104,27 +112,32 @@ mise-bin
 mobile-broadband-provider-info
 moonlight-qt
 mpv
-mpv-mpris
 nano
-nautilus
-nautilus-python
 neovim
 networkmanager
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
 nss-mdns
-# omarchy and omarchy-settings are not listed here: build-image.sh installs them
-# from the stable channel (edge serves release candidates, #132).
+omarchy-local-ai
+omarchy-screensaver
+omarchy-themes-loops
+omaview
+openai-codex
 pacman-contrib
 pamixer
+papers
 pcre
 pcsclite
+pi-coding-agent
 pipewire
 pipewire-audio
+pipewire-jack
 pipewire-pulse
 pixman
+playwright-cli
 plocate
+podman
 polkit
 postgresql-libs
 power-profiles-daemon
@@ -138,6 +151,7 @@ qt6-multimedia
 qt6-positioning
 qt6-svg
 qt6-wayland
+qtengine
 quickshell
 ripgrep
 ruby
@@ -149,7 +163,6 @@ socat
 spirv-tools
 starship
 strace
-sushi
 swaybg
 system-config-printer
 systemd-libs
@@ -165,6 +178,7 @@ udiskie
 unzip
 usage
 util-linux
+uv
 uwsm
 voxtype-bin
 vulkan-icd-loader
@@ -181,6 +195,7 @@ xdg-desktop-portal-hyprland
 xdg-terminal-exec
 xdg-user-dirs
 xdg-utils
+xorg-xrandr
 xorg-xwayland
 xournalpp
 yt-dlp

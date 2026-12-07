@@ -2176,3 +2176,58 @@ nothing. Each fix uncovered the next cause:
 - So the resume sequence and the warning are not enough on their own. Not covered: a stop of
   hours, the charger input cut (the original was discharging), heat after a GPU benchmark,
   heavy I/O after the screen-off.
+
+### 2026-12-07: Omarchy 4.6.0 on the 8 GB tablet; Hyprland needed Omarchy's Aquamarine patches (#146, #151)
+
+- The overlay adapted for 4.6 (#148) went on first (15 changes), then a root backup to
+  the Mac, then `omarchy update -y` in a transient system unit, so a USB drop could not
+  kill pacman (08:12 to 08:16 local). 274 packages. The overlay's pacman hook marked the five
+  skipped migrations before `omarchy-migrate` ran, and every other migration ran. The
+  migrations swapped Nautilus for Folio, Evince for Papers, imv and mpv-mpris for Omaview,
+  and jack2 for pipewire-jack. They also installed podman, kmscon, greetd and sway, none of
+  them enabled. sddm, xorg-server and other packages left without a dependent went as
+  orphans. The update exited 1 at its last step, the AUR update, because `yay` is not
+  installed. Applying the overlay again removed patches 0005 and 0009, which 4.6 made
+  unnecessary.
+- Reboot with the dev watchdog armed (300 s): SSH answered after 66 s, but Hyprland
+  0.57.2-12 crashed at every start (SEGV or ABRT, right after Aquamarine's first modeset).
+  Omarchy's Hyprland depends on `aquamarine>=0.16.0-1.2` because it calls
+  `IOutput::showsAdoptedPicture`, which only Omarchy's `aq-splash-adopt.patch` adds. Our
+  build was 0.16.0-100: hyprwm's v0.16.0 plus our patch. pkgrel 100 sorts above 1.2, so
+  pacman took the dependency as met with the older ABI. The Aquamarine guard never fired,
+  because nothing asked to replace Aquamarine. The desk check before the update compared
+  versions, not ABI.
+- With no desktop, `loa-boot-ok` never ran, and the watchdog sent the tablet to Fastboot.
+  The `touch /run/loa-watchdog-disarm` came after the USB link had already gone.
+  **Rule:** with the dev watchdog armed, if SSH answers and the desktop does not, disarm
+  it first, then debug.
+- Fix (#151): the builder now applies Omarchy's six Aquamarine patches (vendored in
+  `patches/aquamarine-omarchy/`) before ours, as version 0.16.0-1.3.1, and checks the exported
+  symbols against Omarchy's package and Hyprland's imports. The package is the CI artifact
+  `aquamarine-pkg`.
+- 12:17: `fastboot reboot` (no partition written; boot attempt 2 of 3), the package
+  installed with `LOA_AQUAMARINE=1 pacman -U` (pacman calls it a downgrade from -100;
+  expected), `loa-desktop` restarted. Hyprland stayed up with no restart, `loa-boot-ok` ran,
+  and the boot counter went back to 0.
+- Checks, compared with 4.5 before the update (all over SSH):
+  - `systemctl --failed`, system and user: empty.
+  - `hyprctl monitors`: DSI-1 at 3200x2136@120, scale 2. No underrun in the kernel log.
+  - Wi-Fi connected. Bluetooth powered. PipeWire lists the Speakers sink.
+  - The Mesa-KGSL `ldd` check finds nothing missing. Swappiness is 150 (`zzz-loa-zram.conf`).
+  - Menu audit: 132 install entries, 6 hidden as before, 24 unchecked.
+  - New kinds of lines in `journalctl -b -p err`:
+    - vendor driver lines (#103);
+    - failed starts of the browser prewarm and the portals, all during the crash loop (they run now);
+    - `Failed to find module 'ntsync'`: migration 1795872650 writes
+      `/etc/modules-load.d/ntsync.conf`, and the vendor kernel has no such module;
+      `systemd-modules-load` logs it but does not fail.
+  - 910 packages before the update, 905 after.
+- #98: with the screen off (`hyprctl eval 'hl.dispatch(hl.dsp.dpms({ action = "off" }))'`;
+  the old `hyprctl dispatch dpms off` is a Lua syntax error since Hyprland 0.57),
+  `omarchy-launch-screensaver` without `force` ran the native screensaver, and `dpmsStatus`
+  stayed false. So the native screensaver no longer relights a display that is off.
+- #99: `omarchy-bluetooth-power off` soft-blocks only `hci0`. `bt_power` stays unblocked, and
+  BlueZ reports `Powered: no`. `on` brings it back to `Powered: yes`.
+- Not checked: display, touch, pen, keyboard cover and sound by the owner; the dock that
+  stays hidden until the pointer reaches the edge (migration 1796068911) with touch only;
+  Chromium's VA-API flags (1795778751); an external display; suspend and resume on 4.6.
