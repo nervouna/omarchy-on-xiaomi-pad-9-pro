@@ -12,7 +12,7 @@ Every POLL s:
     no power test runs (/run/loa-powertest/active). An unreadable file or a value
     this code does not know is never stuck.
   - stuck for HOLD consecutive seconds -> write `sink` (one request).
-  - at most MAX_REQUESTS per episode, at least SPACING s apart. An episode ends when
+  - at most MAX_REQUESTS per episode, any two at least SPACING s apart. An episode ends when
     power_role reads sink or no UDC is configured. After the last failed request:
     one log line, then quiet until the episode ends.
   - each request is logged on one line, AFTER s later, with the state before and after.
@@ -80,22 +80,18 @@ class Sink:
         return current(rd(os.path.join(self.typec, "data_role")), {"host", "device"})
 
     def udc_configured(self):
-        """-> True if a UDC reads configured, False if none does, UNKNOWN if a state
-        cannot be read or is not a known one (and none reads configured)."""
+        """-> True if a UDC reads configured, False if none does, UNKNOWN if any
+        state cannot be read or is not a known one."""
         try:
             names = sorted(os.listdir(self.udc))
         except FileNotFoundError:
             return False
         except OSError:
             return UNKNOWN
-        unknown = False
-        for n in names:
-            s = rd(os.path.join(self.udc, n, "state"))
-            if s == "configured":
-                return True
-            if s not in UDC_STATES:
-                unknown = True
-        return UNKNOWN if unknown else False
+        states = [rd(os.path.join(self.udc, n, "state")) for n in names]
+        if any(s not in UDC_STATES for s in states):
+            return UNKNOWN
+        return "configured" in states
 
     def powertest_active(self):
         try:
@@ -121,8 +117,8 @@ class Sink:
         power, data = self.power_role(), self.data_role()
         udc, test = self.udc_configured(), self.powertest_active()
 
-        if power == "sink" or udc is False:          # the episode ends
-            self.requests, self.last_request, self.gave_up = 0, None, False
+        if power == "sink" or udc is False:          # the episode ends; the spacing
+            self.requests, self.gave_up = 0, False   # still holds across episodes
 
         stuck = power == "source" and data == "device" and udc is True and test is False
         if not stuck:

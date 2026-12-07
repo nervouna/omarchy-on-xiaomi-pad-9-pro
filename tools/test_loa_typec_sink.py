@@ -139,6 +139,14 @@ class Invariant1Conditions(unittest.TestCase):
         t.run(5)                       # 20
         self.assertEqual(t.writes, [20.0])
 
+    def test_unknown_second_udc_blocks_a_configured_one(self):
+        for other in ("0-another", "z-another"):           # before and after it in sort order
+            with self.subTest(other=other):
+                t = Tablet(self)
+                t.set_udc("weird", name=other)
+                t.run(300)
+                self.assertEqual(t.writes, [])
+
     def test_any_configured_udc_counts(self):
         t = Tablet(self)
         t.set_udc("not attached", name="another")
@@ -219,9 +227,16 @@ class Invariant2Episodes(unittest.TestCase):
         t.run(60)
         t.set("data_role", DEVICE)
         t.run(600)
-        self.assertEqual(len(t.writes), 3)
-        for a, b in zip(t.writes, t.writes[1:]):
-            self.assertGreaterEqual(b - a, S.SPACING)
+        self.assertEqual(t.writes, [10.0, 155.0, 185.0])   # 155: stuck again since 145
+
+    def test_spacing_holds_across_an_episode_boundary(self):
+        t = Tablet(self)
+        t.run(10)                      # request at 10
+        t.set_udc("not attached")      # e.g. the watchdog's mode cycle: the episode ends
+        t.run(0)                       # 15
+        t.set_udc("configured")
+        t.run(30)                      # 20 .. 50: held from 20, spaced from 10
+        self.assertEqual(t.writes, [10.0, 40.0])
 
     def test_one_line_per_request_with_before_and_after(self):
         t = Tablet(self)
