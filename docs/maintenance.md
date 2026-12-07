@@ -827,14 +827,14 @@ One summary a day of what the tablet did, for the weekly planning run
   screen on, screen off awake and s2idle; a split under 15 minutes is null with the
   reason; the sign of the battery current is taken from the charge counter, else the
   documented one), `thermals`, `suspend` (from loa-sleepd's journal lines; time asleep
-  from the step of real-time minus monotonic time at each `resumed:` line), `errors`
+  from the step of real-time minus monotonic time at each `resumed:` line; a suspend that began before the period counts only the part inside it), `errors`
   (kernel messages at err and above plus failed-unit messages, numbers and addresses
   masked, top 30; the keyboard driver's touchpad packet lines are dropped) and
   `crashes` (coredumps by executable name, failed units, Hyprland restarts). A section
   whose source is missing is `null`, with the reason under `reasons`. Without samples
   (days before the sampler ran) `battery` and `thermals` are null.
 - Retention: digests and samples older than 35 days are deleted by the digest run.
-- On the Mac: `tools/fetch-digests.sh` copies new digests from the tablet on the
+- On the Mac: `tools/fetch-digests.sh` copies new or changed (by SHA-256) digests from the tablet on the
   cable into `${XDG_STATE_HOME:-~/.local/state}/loa-digest/<hostname>-<RAM>g/`
   (nominal RAM; today `shuntian-8g` and `tian-12g`, the 12 GB tablet was renamed) and
   prints the newest digest's date and age per tablet; with no tablet reachable it says so

@@ -4,8 +4,11 @@
     python3 -m unittest tools/test_loa_digest.py     (from the repository root)
 """
 import importlib.util
+import hashlib
 import json
 import os
+import subprocess
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -81,6 +84,63 @@ class Suspend(unittest.TestCase):
         e = [sleepd("b", 1000, 20, "loa-sleepd: grace 10s, re-sleep 15s"),
              sleepd("b", 1000 + 30 * 86400, 60, "resumed: wake irq 32, fired: -, battery 90%")]
         self.assertEqual(D.suspend_section(e)["asleep_h"], 0)
+
+    def test_sleep_begun_before_the_period_counts_its_part_inside(self):
+        since = 10000
+        # The suspend began at about 9000 (before the period) and the tablet woke at 10600:
+        # the offset step is 1600 s, of which 600 s lie inside the period. The journal query
+        # reaches back before the period, so the record that preceded the suspend is there.
+        e = [sleepd("b", 8990, 100, "loa-sleepd: grace 10s, re-sleep 15s"),
+             sleepd("b", 10600, 110, "resumed: wake irq 32, fired: -, battery 90%"),
+             sleepd("b", 10700, 210, "resumed: wake irq 32, fired: -, battery 89%")]
+        s = D.suspend_section(e, "s2idle", since=since)
+        self.assertEqual(s["cycles"], 2)
+        self.assertAlmostEqual(s["asleep_h"], round(600 / 3600, 2))
+
+    def test_records_before_the_period_are_not_counted(self):
+        e = [sleepd("b", 100, 10, "loa-sleepd: grace 10s, re-sleep 15s"),
+             sleepd("b", 1100, 20, "resumed: wake irq 7, fired: a+1, battery 90%"),
+             sleepd("b", 1150, 70, "suspend refused (Busy): failed dev x at prepare"),
+             sleepd("b", 5100, 80, "resumed: wake irq 9, fired: b+1, battery 80%")]
+        s = D.suspend_section(e, since=2000)
+        self.assertEqual(s["cycles"], 1)
+        self.assertEqual(s["refused"], [])
+        self.assertEqual(s["wake_irqs"], {"9": 1})
+        self.assertEqual(s["wake_sources"], {"b": 1})
+        # a 3940 s step, of which 3100 s lie inside the period
+        self.assertAlmostEqual(s["asleep_h"], round(3100 / 3600, 2))
+
+
+class FetchDigests(unittest.TestCase):
+    """digest_want in tools/fetch-digests.sh: which digests on the tablet to copy."""
+
+    def want(self, remote, local):
+        with tempfile.TemporaryDirectory() as dest:
+            for name, content in local.items():
+                with open(os.path.join(dest, name), "wb") as f:
+                    f.write(content)
+            listing = "".join("%s  %s\n" % (hashlib.sha256(c).hexdigest(), n) for n, c in remote.items())
+            r = subprocess.run(["sh", "-c", '. "$1"; digest_want "$2"', "sh",
+                                os.path.join(HERE, "fetch-digests.sh"), dest],
+                               input=listing, capture_output=True, text=True,
+                               env={**os.environ, "FETCH_DIGESTS_LIB": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.split()
+
+    def test_same_size_different_content_is_fetched(self):
+        self.assertEqual(self.want({"2026-12-01.json": b'{"a": 1}'}, {"2026-12-01.json": b'{"a": 2}'}),
+                         ["2026-12-01.json"])
+
+    def test_identical_is_skipped(self):
+        same = {"2026-12-01.json": b"x", "2026-12-01.txt": b"y"}
+        self.assertEqual(self.want(same, same), [])
+
+    def test_missing_locally_is_fetched(self):
+        self.assertEqual(self.want({"2026-12-01.json": b"x", "2026-12-02.json": b"z"}, {"2026-12-01.json": b"x"}),
+                         ["2026-12-02.json"])
+
+    def test_other_names_are_ignored(self):
+        self.assertEqual(self.want({"../evil.json": b"x", "notes.txt": b"x"}, {}), [])
 
 
 def samp(t, sl=0.0, c=80, q=8000, i=500, v=4000, u=0, s=1, cpu=40.0, qt=30.0, cd=None, b="b1"):
