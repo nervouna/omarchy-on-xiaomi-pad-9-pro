@@ -408,15 +408,47 @@ against the new modules before building for it.
 
 ## Aquamarine (patched, `IgnorePkg = aquamarine`)
 
-Hyprland runs on a patched Aquamarine (`patches/aquamarine-0001-shuntian-*.patch`):
+Hyprland runs on a patched Aquamarine. The base is Omarchy's own build, the one
+Omarchy's Hyprland is built against: hyprwm's tag (`AQUAMARINE_TAG` in
+`builder/pins.conf`) plus Omarchy's patch series, copied unchanged into
+`patches/aquamarine-omarchy/` (source commit and order in its `series`).
+`builder/in-builder.sh` applies them like Omarchy's PKGBUILD (`patch -Np1 --fuzz=0`),
+then ours, `patches/aquamarine-0001-shuntian-*.patch`:
 - a split primary plane (the SDE dual mixer underruns on one 3200-px pipe);
 - DMA-heap scanout buffers for KGSL;
 - a forced MODE_ID on modeset (first-frame DMS fix; without it there's no backlight/DPMS).
-The patch is for the tag in `builder/pins.conf` (v0.16.0, for Hyprland 0.57, since
-2026-11-07). Rebuild whenever Hyprland moves to a new Aquamarine ABI (the guard hook above
-stops the update when that happens): check out the matching upstream tag,
-`git apply` the patch, build and install with `LOA_AQUAMARINE=1`. Keep backups
-of the old `.so` **outside** `/usr/lib` (ldconfig picks up stray `libaquamarine.so.*`).
+
+Omarchy's Hyprland uses what Omarchy's patches add (`IOutput::showsAdoptedPicture`, from
+`aq-splash-adopt.patch`); on our build of the bare tag it crashed after the first
+modeset (#146). So the build fails unless the builder root's stock `aquamarine` is the
+Omarchy build in `AQUAMARINE_OMARCHY_BASE`, and unless our library exports every
+dynamic symbol the stock one defines.
+
+**Version.** Our pkgrel is Omarchy's followed by our own counter: `0.16.0-1.3.1` on
+Omarchy's `0.16.0-1.3`. pacman sorts it above `1.3` and below every later pkgrel Omarchy
+can publish (`1.4`, `2`, ...: makepkg allows one dot) and any later pkgver. So Omarchy's
+Hyprland takes ours until one needs a newer Omarchy Aquamarine; pacman then wants the
+stock package, and the guard hook stops the update. The build checks this ordering with
+`vercmp`. The pkgrel `100` used before sorted above every Omarchy `1.x`, so Hyprland
+0.57.2-12's `aquamarine>=0.16.0-1.2` accepted our ABI-older build and the guard never
+fired. As `1.3.1` sorts below `100`, pacman calls the first install over `0.16.0-100` a
+downgrade; that is expected.
+
+**Rebuild** whenever Omarchy's `aquamarine` pkgver or pkgrel changes, not only on a new
+hyprwm tag (the build fails until then, and a Hyprland that needs it stops at the guard):
+1. copy the new PKGBUILD's patches into `patches/aquamarine-omarchy/`, and its order and
+   commit into `series`;
+2. in `builder/pins.conf`, set `AQUAMARINE_TAG`, `AQUAMARINE_OMARCHY_BASE`, and
+   `AQUAMARINE_PKGREL` to the new base pkgrel followed by `.1` (a change to our patch
+   alone bumps only the counter);
+3. rebase our patch if it no longer applies;
+4. take the package from the `ci` run's `aquamarine-pkg` artifact (or the output directory
+   of `builder/build-image.sh`) and install it with
+   `sudo LOA_AQUAMARINE=1 pacman -U aquamarine-*.pkg.tar.zst`, together with the Hyprland
+   that needs it.
+
+Keep backups of the old `.so` **outside** `/usr/lib` (ldconfig picks up stray
+`libaquamarine.so.*`).
 
 ## Packages the overlay expects
 

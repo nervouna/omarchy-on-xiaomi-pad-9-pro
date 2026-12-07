@@ -7,6 +7,7 @@ parts are not original and keep their own licenses:
 |---|---|---|---|
 | `boot/busybox-static`, `rootfs-overlay/usr/lib/loa/busybox` | BusyBox 1.36.1, unmodified static build from Ubuntu's `busybox-static` (arm64) package `1:1.36.1-6ubuntu3.1` | GPL-2.0-only | <https://launchpad.net/ubuntu/+source/busybox/1:1.36.1-6ubuntu3.1>, upstream <https://busybox.net> |
 | `patches/aquamarine-*.patch` | A patch against [Aquamarine](https://github.com/hyprwm/aquamarine) (Hyprland's rendering backend) | BSD-3-Clause, like Aquamarine | — |
+| `patches/aquamarine-omarchy/*.patch` | Omarchy's patches against Aquamarine, unmodified (`pkgbuilds/aquamarine`; the commit is in `series`) | MIT (omarchy-pkgs) and BSD-3-Clause (Aquamarine) | <https://github.com/omacom/omarchy-pkgs> |
 | `rootfs-overlay/usr/share/loa/omarchy/patches/*.patch` | Patches against [Omarchy](https://github.com/basecamp/omarchy), re-applied after each Omarchy package update | MIT, like Omarchy | — |
 | `rootfs-overlay/usr/share/loa/pacman/{pacman.conf,mirrorlist}` | Omarchy's aarch64 stable channel template (`default/pacman/aarch64/`), unmodified | MIT (Omarchy) | <https://github.com/basecamp/omarchy> |
 | `rootfs-overlay/usr/local/bin/{Xwayland,omarchy-voxtype-*,omarchy-dbus-service}` | Runtime scripts from omarchy-android, unmodified | MIT, © BlackFireAlex | omarchy-android `runtime/guest/root` |

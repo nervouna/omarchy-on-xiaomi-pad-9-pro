@@ -7,6 +7,8 @@
 #
 #   builder/build-image.sh [OUTDIR]        (default OUTDIR: images/)
 #
+# Writes the image and the patched Aquamarine package (aquamarine-*.pkg.tar.zst,
+# to install on a tablet with LOA_AQUAMARINE=1 pacman -U) to OUTDIR.
 # Runs as root on native ARM64 Arch Linux ARM with git, e2fsprogs and zstd: a disposable container, a GitHub ARM runner, or a tablet
 # that already runs this port. Work directory: $LOA_BUILD_WORK
 # (default /var/tmp/loa-build), removed on success.
@@ -90,7 +92,6 @@ fetch() {  # dir repo rev: shallow checkout of one exact commit or tag
 log "sources"
 fetch "$W/src/mesa" "$MESA_REPO" "$MESA_REV"
 fetch "$W/src/aquamarine" "$AQUAMARINE_REPO" "refs/tags/$AQUAMARINE_TAG"
-git -C "$W/src/aquamarine" apply "$D"/patches/aquamarine-0001-*.patch
 
 log "build root (disposable)"
 mkdir -p "$W/builder"; root_up "$W/builder"
@@ -103,7 +104,7 @@ install_pkgs "$W/builder" base base-devel git meson ninja cmake pkgconf \
     libx11 libxcb byacc flex hyprwayland-scanner hyprutils libdisplay-info libinput \
     seatd pixman hwdata mesa aquamarine
 mkdir -p "$W/builder/build"
-cp -a "$W/src/mesa" "$W/src/aquamarine" "$W/builder/build/"
+cp -a "$W/src/mesa" "$W/src/aquamarine" "$D/patches" "$W/builder/build/"   # in-builder.sh applies the patches
 install -m 755 "$D/builder/in-builder.sh" "$W/builder/build/in-builder.sh"
 in_root "$W/builder" /build/in-builder.sh "$JOBS" "${AQUAMARINE_TAG#v}" "$AQUAMARINE_PKGREL" "$AQUAMARINE_OMARCHY_BASE"
 
@@ -176,5 +177,6 @@ e2fsck -fy "$IMG" >/dev/null || [ $? -le 1 ]
 zstd -q -T0 -3 --rm "$IMG"
 (cd "$OUT" && sha256sum "$(basename "$IMG").zst" > "$(basename "$IMG").zst.sha256")
 cp "$W/root/var/lib/loa-build-packages.txt" "$OUT/omarchy-scratch-$STAMP.packages.txt" 2>/dev/null || true
+cp "$W/builder/build/out/"aquamarine-*.pkg.tar.zst "$OUT/"
 if findmnt -rn -o TARGET | grep -q "^$W"; then echo "mounts left under $W; not removing it"; else rm -rf --one-file-system "$W"; fi
 log "done: $IMG.zst ($(du -h "$IMG.zst" | cut -f1))"

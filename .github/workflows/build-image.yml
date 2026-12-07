@@ -219,6 +219,15 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+      # The patched Aquamarine, to install on a tablet (docs/maintenance.md, "Aquamarine").
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aquamarine-pkg
+          path: ${{ runner.temp }}/out/aquamarine-*.pkg.tar.zst
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
       - name: Upload the build log
         if: failure()
         uses: actions/upload-artifact@v4

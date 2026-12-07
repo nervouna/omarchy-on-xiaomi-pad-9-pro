@@ -6,8 +6,8 @@ cat >&2 <<'EOF'
 LoA: this transaction would replace aquamarine with the stock package.
 The tablet's display needs the patched build (split primary plane, DMA-heap
 scanout, forced MODE_ID); without it the panel underruns or stays dark.
-Usually a new Hyprland needs a newer Aquamarine. Rebuild ours at the version it
-needs (docs/maintenance.md, "Aquamarine"), install it with
+Usually a new Hyprland needs a newer Omarchy Aquamarine. Rebuild ours on that
+one's patches and version (docs/maintenance.md, "Aquamarine"), install it with
   sudo LOA_AQUAMARINE=1 pacman -U aquamarine-<version>-<rel>-aarch64.pkg.tar.zst
 then run the update again. Nothing was changed.
 EOF

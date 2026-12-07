@@ -1,0 +1,14 @@
+# Omarchy's Aquamarine patch series: byte-identical copies of the patches in
+# omacom/omarchy-pkgs, commit 43d59acb9b5c3d59ff9cfeda4ac19e88864a728f,
+# pkgbuilds/aquamarine (pkgver 0.16.0, pkgrel 1.3; their sha256 sums are in that
+# PKGBUILD). builder/in-builder.sh applies them in this order, the PKGBUILD's,
+# with patch -Np1 --fuzz=0 on hyprwm's tag, then ours
+# (patches/aquamarine-0001-*.patch). Never edit them here: on a new Omarchy
+# aquamarine, copy its patches and order again and update AQUAMARINE_OMARCHY_BASE
+# in builder/pins.conf (docs/maintenance.md, "Aquamarine").
+0001-drm-re-read-possible-CRTCs-when-rescanning-connectors.patch
+0004-drm-reconnect-an-output-whose-connector-gained-modes.patch
+aq-ctm-none-is-identity.patch
+aq-splash-adopt.patch
+aq-hdr-none-stays-none.patch
+drm-skip-modifiers-already-in-the-plane-format-list.patch

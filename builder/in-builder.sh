@@ -37,9 +37,28 @@ vcheck() {  # yes|no VERSION WHAT: whether ours must satisfy aquamarine>=VERSION
     [ "$s" = "$1" ] || nok "$ours must$([ "$1" = yes ] || echo " not") satisfy aquamarine>=$2"
 }
 vcheck yes "$AQBASE" "Omarchy's base"
+hinfo=$(LC_ALL=C pacman -Si hyprland)   # the Hyprland the image installs
+hver=$(printf '%s\n' "$hinfo" | sed -n 's/^Version *: //p' | sed -n 1p)
+hdep=$(printf '%s\n' "$hinfo" | sed -n 's/^Depends On *: //p' | sed -n 1p | tr -s ' ' '\n' | sed -n 's/^aquamarine>=//p' | sed -n 1p)
+if [ -n "$hdep" ]; then vcheck yes "$hdep" "Hyprland $hver's dependency"; else echo "aquamarine: Hyprland $hver needs no aquamarine>= version"; fi
 vcheck no "$bver-$nrel" "Omarchy's next pkgrel"
 vcheck no "$bver-$((10#${brel%%.*} + 1))" "next pkgrel"
 vcheck no "${bver%.*}.$((10#${bver##*.} + 1))-1" "next pkgver"
+
+# Omarchy's patches in its PKGBUILD's order and the way it applies them, then ours.
+Q=/build/patches n=0
+while read -r p || [ -n "$p" ]; do
+    case $p in '' | '#'*) continue ;; esac
+    patch -d /build/aquamarine -Np1 --fuzz=0 -i "$Q/aquamarine-omarchy/$p"
+    echo "aquamarine: applied Omarchy's $p"; n=$((n + 1))
+done < $Q/aquamarine-omarchy/series
+[ "$n" = "$(find $Q/aquamarine-omarchy -name '*.patch' | wc -l)" ] ||
+    { echo "aquamarine: series lists $n patches, not every patches/aquamarine-omarchy/*.patch"; exit 1; }
+for p in "$Q"/aquamarine-0001-*.patch; do
+    patch -d /build/aquamarine -Np1 --fuzz=0 -i "$p"
+    echo "aquamarine: applied ours, ${p##*/}"
+done
+echo "aquamarine: applied Omarchy's $AQBASE series ($n patches) and ours, fuzz 0"
 
 P=/build/aq-pkg; rm -rf $P
 cmake -S /build/aquamarine -B /build/aq-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
