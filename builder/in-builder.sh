@@ -74,7 +74,10 @@ DESTDIR=$P cmake --install /build/aq-build
 install -Dm644 /build/aquamarine/LICENSE -t $P/usr/share/licenses/aquamarine
 
 # Omarchy's Hyprland is built against the stock package's headers: ours must
-# export every defined dynamic symbol of the stock library. Unless both
+# export every strongly defined dynamic symbol of the stock library. Weak ones
+# (nm types W w V v: template and inline instantiations) are exempt, since a
+# consumer defines those itself; the ones ours lacks are listed.
+# build-image.sh checks what the installed Hyprland actually imports. Unless both
 # libraries can be read, the build fails.
 lib="" n=0
 for f in $(pacman -Qlq aquamarine | grep '^/usr/lib/libaquamarine\.so\.'); do
@@ -85,16 +88,20 @@ if [ "$n" != 1 ] || [ ! -f "$P$lib" ] || [ -L "$P$lib" ]; then
 fi
 nm -D --defined-only "$lib" > /build/aq-stock.nm
 nm -D --defined-only "$P$lib" > /build/aq-ours.nm
-awk '{ print $NF }' /build/aq-stock.nm | LC_ALL=C sort -u > /build/aq-stock.syms
+awk '$(NF - 1) !~ /^[WwVv]$/ { print $NF }' /build/aq-stock.nm | LC_ALL=C sort -u > /build/aq-stock.strong
+awk '$(NF - 1) ~ /^[WwVv]$/ { print $NF }' /build/aq-stock.nm | LC_ALL=C sort -u > /build/aq-stock.weak
 awk '{ print $NF }' /build/aq-ours.nm | LC_ALL=C sort -u > /build/aq-ours.syms
-LC_ALL=C comm -23 /build/aq-stock.syms /build/aq-ours.syms > /build/aq-missing.syms
-ns=$(wc -l < /build/aq-stock.syms) no=$(wc -l < /build/aq-ours.syms) nmiss=$(wc -l < /build/aq-missing.syms)
+LC_ALL=C comm -23 /build/aq-stock.strong /build/aq-ours.syms > /build/aq-missing.syms
+LC_ALL=C comm -23 /build/aq-stock.weak /build/aq-ours.syms > /build/aq-skipped.syms
+ns=$(wc -l < /build/aq-stock.strong) nw=$(wc -l < /build/aq-stock.weak) no=$(wc -l < /build/aq-ours.syms)
+nmiss=$(wc -l < /build/aq-missing.syms) nskip=$(wc -l < /build/aq-skipped.syms)
 adopt=$(grep -c showsAdoptedPicture /build/aq-ours.syms || true)
-echo "aquamarine symbols: stock $stock ${lib##*/} defines $ns, ours $no, missing $nmiss (showsAdoptedPicture symbols in ours: $adopt)"
-[ "$ns" -gt 0 ] || nok "the stock library defines no symbols: cannot compare"
+echo "aquamarine symbols: stock $stock ${lib##*/} defines $ns strong and $nw weak, ours $no; strong missing from ours $nmiss, weak skipped and not in ours $nskip (showsAdoptedPicture symbols in ours: $adopt)"
+awk 'NR == FNR { m[$1]; next } $NF in m { print "aquamarine: skipped weak, not in ours:", $(NF - 1), $NF }' /build/aq-skipped.syms /build/aq-stock.nm
+[ "$ns" -gt 0 ] || nok "the stock library defines no strong symbols: cannot compare"
 if [ "$nmiss" -gt 0 ]; then
     awk 'NR == FNR { m[$1]; next } $NF in m { print "aquamarine: missing", $(NF - 1), $NF }' /build/aq-missing.syms /build/aq-stock.nm
-    nok "ours lacks $nmiss symbols of the stock $stock"
+    nok "ours lacks $nmiss strong symbols of the stock $stock"
 fi
 
 # Our patch's three behaviours are in the library: the split primary plane,

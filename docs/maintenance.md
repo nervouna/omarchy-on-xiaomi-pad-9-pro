@@ -420,12 +420,17 @@ then ours, `patches/aquamarine-0001-shuntian-*.patch`:
 
 Omarchy's Hyprland uses what Omarchy's patches add (`IOutput::showsAdoptedPicture`, from
 `aq-splash-adopt.patch`); on our build of the bare tag it crashed after the first
-modeset (#146). So the build fails unless the builder root's stock `aquamarine` is the
-Omarchy build in `AQUAMARINE_OMARCHY_BASE`, and unless our library exports every
-dynamic symbol the stock one defines. Like the stock package, ours is compiled with
-makepkg's flags (the builder root's `/etc/makepkg.conf`): their `-D_GLIBCXX_ASSERTIONS`
-makes the library define libstdc++'s `std::string::_M_replace_cold`, which the stock one
-exports.
+modeset (#146). So the build fails unless:
+- the builder root's stock `aquamarine` is the Omarchy build in `AQUAMARINE_OMARCHY_BASE`;
+- our library exports every strongly defined dynamic symbol of the stock one. Weak ones
+  (template and inline instantiations, which a consumer defines itself) are exempt, and
+  the log lists those ours lacks;
+- it defines every symbol the image's Hyprland imports that the stock library defines,
+  weak ones included (`builder/build-image.sh`, in the target root).
+
+Like the stock package, ours is compiled with makepkg's flags (the builder root's
+`/etc/makepkg.conf`). Their `-D_GLIBCXX_ASSERTIONS` makes the library define libstdc++'s
+`std::string::_M_replace_cold`, which the stock one exports.
 
 **Version.** Our pkgrel is Omarchy's followed by our own counter: `0.16.0-1.3.1` on
 Omarchy's `0.16.0-1.3`. pacman sorts it above `1.3` and below every later pkgrel Omarchy

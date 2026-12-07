@@ -131,6 +131,31 @@ want=$(pacman --root "$R" --config "$STABLE_CONF" -Si omarchy | awk '$1=="Versio
 echo "omarchy $got installed from the stable channel (stable has $want); omarchy-settings $(pacman --root "$R" -Q omarchy-settings | cut -d' ' -f2)"
 [ "$got" = "$want" ] || { echo "installed omarchy $got is not stable's $want"; exit 1; }
 mkdir -p "$R/var/tmp/loa-build"
+# Every symbol the installed Hyprland imports that the stock Aquamarine defines,
+# strong or weak, must be defined by ours. Checked in the target root, which has
+# Hyprland, the stock library (in-target.sh replaces it) and nm (base-devel).
+cp -a "$W/builder/build/aq-pkg/usr/lib" "$R/var/tmp/loa-build/aq-lib"
+in_root "$R" bash -s <<'EOF'
+set -euo pipefail
+H=/usr/bin/Hyprland OURS=/var/tmp/loa-build/aq-lib T=$(mktemp -d)
+so=$(readelf -d "$H" | sed -n 's/.*(NEEDED).*\[\(libaquamarine\.so[^]]*\)\]$/\1/p')
+if [ -z "$so" ] || [ ! -e "/usr/lib/$so" ] || [ ! -e "$OURS/$so" ]; then
+    echo "aquamarine imports: cannot compare: Hyprland needs '${so:-no libaquamarine}', stock /usr/lib/$so, ours $OURS/$so"; exit 1
+fi
+nm -D --undefined-only "$H" > "$T/hyprland.nm"
+nm -D --defined-only "/usr/lib/$so" > "$T/stock.nm"
+nm -D --defined-only "$OURS/$so" > "$T/ours.nm"
+for x in hyprland stock ours; do
+    awk '{ print $NF }' "$T/$x.nm" | LC_ALL=C sort -u > "$T/$x"
+done
+LC_ALL=C comm -12 "$T/hyprland" "$T/stock" > "$T/wanted"
+LC_ALL=C comm -23 "$T/wanted" "$T/ours" > "$T/missing"
+n=$(wc -l < "$T/wanted") m=$(wc -l < "$T/missing")
+echo "aquamarine imports: Hyprland $(pacman -Q hyprland | cut -d' ' -f2) imports $n symbols that the stock $(pacman -Q aquamarine | cut -d' ' -f2) $so defines; ours lacks $m"
+[ "$n" -gt 0 ] || { echo "aquamarine imports: Hyprland imports nothing from the stock $so: cannot compare"; exit 1; }
+[ "$m" = 0 ] || { sed 's/^/aquamarine imports: missing /' "$T/missing"; exit 1; }
+EOF
+rm -rf "$R/var/tmp/loa-build/aq-lib"
 cp "$W/builder/build/out/"*.pkg.tar.zst "$R/var/tmp/loa-build/"
 ls "$D"/images/pkgs/*.pkg.tar.zst >/dev/null 2>&1 && cp "$D"/images/pkgs/*.pkg.tar.zst "$R/var/tmp/loa-build/"
 install -d "$R/opt/omarchy-android"
