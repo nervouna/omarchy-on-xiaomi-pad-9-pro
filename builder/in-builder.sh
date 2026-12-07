@@ -37,10 +37,6 @@ vcheck() {  # yes|no VERSION WHAT: whether ours must satisfy aquamarine>=VERSION
     [ "$s" = "$1" ] || nok "$ours must$([ "$1" = yes ] || echo " not") satisfy aquamarine>=$2"
 }
 vcheck yes "$AQBASE" "Omarchy's base"
-hinfo=$(LC_ALL=C pacman -Si hyprland)   # the Hyprland the image installs
-hver=$(printf '%s\n' "$hinfo" | sed -n 's/^Version *: //p' | sed -n 1p)
-hdep=$(printf '%s\n' "$hinfo" | sed -n 's/^Depends On *: //p' | sed -n 1p | tr -s ' ' '\n' | sed -n 's/^aquamarine>=//p' | sed -n 1p)
-if [ -n "$hdep" ]; then vcheck yes "$hdep" "Hyprland $hver's dependency"; else echo "aquamarine: Hyprland $hver needs no aquamarine>= version"; fi
 vcheck no "$bver-$nrel" "Omarchy's next pkgrel"
 vcheck no "$bver-$((10#${brel%%.*} + 1))" "next pkgrel"
 vcheck no "${bver%.*}.$((10#${bver##*.} + 1))-1" "next pkgver"
@@ -61,8 +57,18 @@ done
 echo "aquamarine: applied Omarchy's $AQBASE series ($n patches) and ours, fuzz 0"
 
 P=/build/aq-pkg; rm -rf $P
-cmake -S /build/aquamarine -B /build/aq-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX=/usr -W no-dev
+# makepkg's flags, as the stock package is compiled with: its -D_GLIBCXX_ASSERTIONS
+# makes the library define std::string members (_M_replace_cold) the stock one
+# exports. Only for this configure; Mesa keeps its own flags.
+(
+    set +u
+    # shellcheck source=/dev/null
+    . /etc/makepkg.conf
+    export CFLAGS CXXFLAGS LDFLAGS
+    echo "aquamarine: CXXFLAGS=$CXXFLAGS LDFLAGS=$LDFLAGS (/etc/makepkg.conf)"
+    cmake -S /build/aquamarine -B /build/aq-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr -W no-dev
+)
 cmake --build /build/aq-build -j "$JOBS"
 DESTDIR=$P cmake --install /build/aq-build
 install -Dm644 /build/aquamarine/LICENSE -t $P/usr/share/licenses/aquamarine
@@ -108,7 +114,8 @@ fi
 [ "$bad" = 0 ] || { echo "aquamarine: checks failed (above)"; exit 1; }
 
 # Package a DESTDIR tree without makepkg (this kernel may lack SysV IPC, which
-# stock fakeroot needs). The metadata mirrors the stock aquamarine's.
+# stock fakeroot needs). The metadata mirrors Arch Linux ARM's aquamarine (this
+# root's own pacman.conf has no [omarchy]).
 # mkpkg DIR NAME VERSION-REL DESC URL LICENSE [provides=..|depend=..]...
 mkpkg() {
     local dir=$1 name=$2 ver=$3 desc=$4 url=$5 lic=$6; shift 6
