@@ -7,6 +7,30 @@
 # Digests land in ${XDG_STATE_HOME:-~/.local/state}/loa-digest/<hostname>-<RAM>g/;
 # both tablets may carry the image's hostname (shuntian), so the nominal RAM size
 # (8 or 12) tells them apart. No tablet reachable is not an error: the ages are printed all the same.
+# A digest is fetched when it is missing here or its SHA-256 differs from the tablet's.
+
+# digest_want <dest>: stdin is the tablet's `sha256sum` listing ("<hash>  <name>"); prints
+# the names of the digests missing in <dest> or whose SHA-256 there differs.
+digest_want() {
+    while read -r sum f; do
+        f=${f#\*}
+        echo "$f" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.(json|txt)$' || continue
+        echo "$sum" | grep -qE '^[0-9a-f]{64}$' || continue
+        if [ -f "$1/$f" ]; then
+            if command -v shasum >/dev/null 2>&1; then
+                have=$(shasum -a 256 < "$1/$f" | cut -d' ' -f1)
+            else
+                have=$(sha256sum < "$1/$f" | cut -d' ' -f1)
+            fi
+            [ "$have" = "$sum" ] && continue
+        fi
+        echo "$f"
+    done
+}
+
+# Sourced with FETCH_DIGESTS_LIB set (tools/test_loa_digest.py): only the function above.
+[ -n "${FETCH_DIGESTS_LIB:-}" ] && return 0
+
 D=$(cd "$(dirname "$0")/.." && pwd)
 TSSH=${TSSH:-$D/tools/tssh}
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/loa-digest
@@ -22,14 +46,8 @@ if id=$("$TSSH" 'hostname; sed -n "s/^MemTotal: *\([0-9]*\) kB/\1/p" /proc/memin
     [ -n "$host" ] && [ -n "$gb" ] || { echo "fetch-digests: could not identify the tablet" >&2; exit 1; }
     dest=$STATE/$host-${gb}g
     mkdir -p "$dest"
-    # name and size of each digest on the tablet; fetch what is missing or changed
-    want=""
-    for line in $("$TSSH" "cd $SRC 2>/dev/null && for f in *.json *.txt; do [ -f \"\$f\" ] && echo \"\$f:\$(wc -c < \"\$f\")\"; done"); do
-        f=${line%%:*}; size=${line#*:}
-        echo "$f" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.(json|txt)$' || continue
-        [ -f "$dest/$f" ] && [ "$(wc -c < "$dest/$f" | tr -d ' ')" = "$size" ] && continue
-        want="$want $f"
-    done
+    # SHA-256 of every digest on the tablet (one command); fetch what is missing or changed
+    want=$("$TSSH" "cd $SRC 2>/dev/null && sha256sum *.json *.txt 2>/dev/null" | digest_want "$dest" | tr '\n' ' ')
     if [ -n "$want" ]; then
         # shellcheck disable=SC2086  # $want: validated file names, split on purpose
         "$TSSH" "cd $SRC && tar -cf - $want" | (cd "$dest" && tar -xf -) || { echo "fetch-digests: copy failed" >&2; exit 1; }
