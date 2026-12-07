@@ -84,6 +84,11 @@ for home in /home/*; do
     done
 done
 
+# Links left by the copied (pre-package) Omarchy tree shadow the packaged commands.
+# Only reached with the package installed: the pacman hook fires on the omarchy
+# package, and every image and update release since 2026-11-10 ships it. A root
+# restored from a backup older than the package switch (2026-10-22) is not a
+# supported state and needs the switch first (#128).
 for f in /usr/local/bin/omarchy*; do
     [ -L "$f" ] || continue
     case $(readlink "$f") in /usr/share/omarchy/bin/*) rm -f "$f" ;; esac
