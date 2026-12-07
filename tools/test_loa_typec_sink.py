@@ -182,7 +182,8 @@ class Invariant1Conditions(unittest.TestCase):
 
 
 class Invariant2Episodes(unittest.TestCase):
-    """At most 3 requests per episode, 30 s apart; one give-up line; reset when it ends."""
+    """At most 3 requests per episode, 30 s apart; one give-up line; the episode ends at
+    sink or after 120 s without a configured UDC."""
 
     def test_role_that_stays_source_gets_3_writes_then_none_until_the_episode_ends(self):
         t = Tablet(self)
@@ -196,15 +197,62 @@ class Invariant2Episodes(unittest.TestCase):
         t.run(60)
         self.assertEqual(len(t.writes), 5)
 
-    def test_udc_no_longer_configured_ends_the_episode(self):
+    def test_link_bounce_after_each_request_does_not_refill_the_budget(self):
+        t = Tablet(self)
+        restore = []
+        orig = t.write
+
+        def bouncing_write():
+            orig()
+            t.set_udc("not attached")            # the failed request bounces the link
+            restore.append(t.now + 12)
+        t.sink.write = bouncing_write
+        end = t.now + 3600
+        while t.now <= end:
+            if restore and t.now >= restore[0]:
+                restore.pop(0)
+                t.set_udc("configured")
+            t.sink.poll()
+            t.now += S.POLL
+        self.assertLessEqual(len(t.writes), 3)
+        self.assertEqual(len([l for l in t.lines if "quiet until the episode ends" in l]), 1)
+
+    def lose_udc(self, t, seconds):
+        """No configured UDC on a poll now and on one `seconds` later, then configured."""
+        t.set_udc("not attached")
+        t.sink.poll()
+        t.now += seconds
+        t.sink.poll()
+        t.set_udc("configured")
+        t.now += S.POLL
+
+    def test_real_detach_of_120s_gives_a_fresh_budget(self):
         t = Tablet(self)
         t.run(300)
         self.assertEqual(len(t.writes), 3)
-        t.set_udc("not attached")
-        t.run(0)
-        t.set_udc("configured")
+        self.lose_udc(t, 120)
         t.run(10)
         self.assertEqual(len(t.writes), 4)
+
+    def test_loss_of_119s_does_not_refill_the_budget(self):
+        t = Tablet(self)
+        t.run(300)
+        self.lose_udc(t, 119)
+        t.run(600)
+        self.assertEqual(len(t.writes), 3)
+
+    def test_unknown_udc_reading_does_not_count_towards_a_detach(self):
+        t = Tablet(self)
+        t.run(300)
+        t.set_udc("not attached")
+        t.run(60)
+        t.set_udc("weird")                     # unknown: the 120 s start again
+        t.run(0)
+        t.set_udc("not attached")
+        t.run(100)
+        t.set_udc("configured")
+        t.run(600)
+        self.assertEqual(len(t.writes), 3)
 
     def test_unknown_values_do_not_end_the_episode(self):
         t = Tablet(self)
@@ -232,9 +280,9 @@ class Invariant2Episodes(unittest.TestCase):
     def test_spacing_holds_across_an_episode_boundary(self):
         t = Tablet(self)
         t.run(10)                      # request at 10
-        t.set_udc("not attached")      # e.g. the watchdog's mode cycle: the episode ends
+        t.set("power_role", SINK)      # the episode ends
         t.run(0)                       # 15
-        t.set_udc("configured")
+        t.set("power_role", SOURCE)
         t.run(30)                      # 20 .. 50: held from 20, spaced from 10
         self.assertEqual(t.writes, [10.0, 40.0])
 

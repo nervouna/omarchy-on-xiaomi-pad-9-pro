@@ -12,9 +12,13 @@ Every POLL s:
     no power test runs (/run/loa-powertest/active). An unreadable file or a value
     this code does not know is never stuck.
   - stuck for HOLD consecutive seconds -> write `sink` (one request).
-  - at most MAX_REQUESTS per episode, any two at least SPACING s apart. An episode ends when
-    power_role reads sink or no UDC is configured. After the last failed request:
-    one log line, then quiet until the episode ends.
+  - at most MAX_REQUESTS per episode, any two at least SPACING s apart. An episode ends
+    only when power_role reads sink, or when no UDC has read configured for DETACH
+    consecutive seconds (a real detach). A shorter loss of the gadget (a failed request
+    bouncing the link, the USB watchdog's mode cycle) does not refill the budget, and
+    an unknown UDC reading does not count towards DETACH. After the last failed
+    request: one log line, then quiet until the episode ends. A service restart starts
+    a new budget (the count lives in memory).
   - each request is logged on one line, AFTER s later, with the state before and after.
     A write error is part of that line and counts as a request.
 A real USB accessory makes the tablet data host: never stuck, it keeps supplying power.
@@ -22,7 +26,7 @@ No uevent is relied on: whether the typec class sends one here is not known.
 """
 import os, time
 
-POLL, HOLD, SPACING, AFTER, MAX_REQUESTS = 5, 10, 30, 10, 3
+POLL, HOLD, SPACING, AFTER, MAX_REQUESTS, DETACH = 5, 10, 30, 10, 3, 120
 TYPEC = "/sys/class/typec/port0"
 UDC = "/sys/class/udc"
 POWERTEST = "/run/loa-powertest/active"
@@ -71,6 +75,7 @@ class Sink:
         self.requests = 0           # requests in this episode
         self.last_request = None
         self.gave_up = False
+        self.no_udc_since = None    # start of the current run of "no UDC configured" polls
         self.pending = []           # [due, number, before, result]: lines to log AFTER s on
 
     def power_role(self):
@@ -117,7 +122,13 @@ class Sink:
         power, data = self.power_role(), self.data_role()
         udc, test = self.udc_configured(), self.powertest_active()
 
-        if power == "sink" or udc is False:          # the episode ends; the spacing
+        if udc is False:
+            if self.no_udc_since is None:
+                self.no_udc_since = now
+        else:                                        # configured, or unknown: in doubt,
+            self.no_udc_since = None                 # the budget is not refilled
+        detached = self.no_udc_since is not None and now - self.no_udc_since >= DETACH
+        if power == "sink" or detached:              # the episode ends; the spacing
             self.requests, self.gave_up = 0, False   # still holds across episodes
 
         stuck = power == "source" and data == "device" and udc is True and test is False

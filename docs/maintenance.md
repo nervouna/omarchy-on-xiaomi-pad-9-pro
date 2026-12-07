@@ -722,7 +722,9 @@ power source towards it (`power_role` `[source] sink`, `data_role` `host [device
 `usb/online` 0): the tablet feeds the Mac and drains on the cable (#142). The service
 polls every 5 s and writes `sink` to `/sys/class/typec/port0/power_role` once that
 state, a configured UDC and no `/run/loa-powertest/active` have held for 10 s; at most
-3 requests 30 s apart, until the role reads sink or no UDC is configured. As data host
+3 requests 30 s apart, until the role reads sink or no UDC has been configured for
+120 s (a real detach; a shorter link bounce or the watchdog's mode cycle does not
+reset the count). As data host
 (a USB stick or keyboard plugged in) the tablet keeps supplying power. Each request is
 one line in `journalctl -u loa-typec-sink`, with the state before and 10 s after. An
 overlay update enables it; it starts at the next boot.

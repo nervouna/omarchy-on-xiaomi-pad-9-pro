@@ -2185,7 +2185,8 @@ nothing. Each fix uncovered the next cause:
   returned 0, and 6 s later the port read `source [sink]`, battery Charging, link held.
 - New `loa-typec-sink` (Python, polls every 5 s, no uevent relied on): writes `sink` after
   10 s of source + device + a configured UDC + no power test; at most 3 requests 30 s apart
-  per episode (ends at sink or no configured UDC); unknown or unreadable values never write;
+  per episode (ends at sink, or after 120 s without a configured UDC: a failed request can
+  bounce the link, which must not refill the budget); unknown or unreadable values never write;
   a write error counts as a request. Unit tests with fake sysfs trees in
   `tools/test_loa_typec_sink.py`.
 - Cause not established (vendor PD stack, ucsi-glink, see the 2026-10 pd-auth entries); the
