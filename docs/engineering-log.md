@@ -2285,4 +2285,7 @@ nothing. Each fix uncovered the next cause:
   in `menu-hide` until then.
 - The PR's image build (run 47843220336): the first run printed `no sync database for aur yet,
   audit skipped`, no `is back` line, and exactly seven `hid` lines: the six above and Steam.
-- Not checked: the report-mode run on a tablet after the change (the orchestrator's).
+- The new script in report mode on the 8 GB tablet (piped over stdin, nothing written): the
+  same six entries, `132 install entries: 6 can't work here`; its installed `menu-hide` has no
+  Steam line yet. Not run on a tablet yet: `--apply` with the new `menu-hide`, which comes with
+  the next update bundle.
