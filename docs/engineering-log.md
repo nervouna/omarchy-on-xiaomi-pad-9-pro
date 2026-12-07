@@ -2237,3 +2237,27 @@ nothing. Each fix uncovered the next cause:
 - Not checked: display, touch, pen, keyboard cover and sound by the owner; the dock that
   stays hidden until the pointer reaches the edge (migration 1796068911) with touch only;
   Chromium's VA-API flags (1795778751); an external display; suspend and resume on 4.6.
+
+## 2026-12-07: Aquamarine rebuilt on Omarchy's 0.16.0-1.4 (#165)
+
+- Omarchy published `aquamarine 0.16.0-1.4` on aarch64 stable and edge the same day as our
+  first build on its series. It adds `aquamarine-0001-gbm-egl-fallback.patch`: a second
+  `CDRMRenderer::attempt` with the GBM allocator, in `initMgpu` and in the `!primary` branch
+  of `onReady`. Both run only for a secondary GPU, so this tablet (one DRM device) does not
+  reach them. Stable's Hyprland stayed at 0.57.2-12 (`aquamarine>=0.16.0-1.2`).
+- The builder takes `[omarchy]` packages other than Omarchy itself from edge, so the image
+  build would have failed on the next run (stock 1.4, base 1.3). #166 moves the base and
+  builds `0.16.0-1.4.1`.
+- On the 8 GB tablet: `LOA_AQUAMARINE=1 pacman -U aquamarine-0.16.0-1.4.1-aarch64.pkg.tar.zst`
+  (from the `ci` run of #166) with Hyprland 0.57.2-12, `loa-desktop` restarted, then a reboot
+  with the dev watchdog. Hyprland stayed up without a restart or a new crash report, DSI-1 at
+  3200x2136@120, no failed units, Wi-Fi connected, Bluetooth powered, Speakers sink present,
+  the Mesa-KGSL `ldd` check clean, the boot counter back at 0, and no Hyprland or Aquamarine
+  line in `journalctl -b -p err`. Both packages are kept in `/root/loa-aquamarine/`.
+- `checkupdates` cannot run on the vendor kernel: it calls `fakeroot`, which needs SysV IPC
+  (`fakeroot, while creating message channels: Function not implemented`). The same check
+  as root, without touching the real sync databases:
+  `D=$(mktemp -d); chmod 755 $D; ln -s /var/lib/pacman/local $D/local; pacman -Sy --dbpath $D --logfile /dev/null; pacman -Qu --dbpath $D`.
+  The `chmod` lets pacman's download user into the directory.
+- Not checked: touch, pen, keyboard cover and sound by hand; an external display; suspend and
+  resume.

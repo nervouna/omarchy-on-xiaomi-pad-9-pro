@@ -27,6 +27,10 @@ Checked over SSH: the desktop session, the panel mode, Wi-Fi, Bluetooth, the Spe
 and the Mesa libraries. The owner's checks of display, touch, pen, keyboard cover and
 sound on 4.6 are still open. The 12 GB tablet has not taken 4.6 yet.
 
+Later that day Omarchy published Aquamarine 0.16.0-1.4; ours is rebuilt on it as
+0.16.0-1.4.1 ([#165](https://github.com/nervouna/omarchy-on-xiaomi-pad-9-pro/issues/165))
+and runs on the 8 GB tablet with the same Hyprland.
+
 | Area | State |
 | --- | --- |
 | Automatic boot into native Omarchy (systemd, Hyprland, Omarchy shell) | works; root on its own `omarchy` partition (64 GiB on the 8 GB tablet, 192 GiB on the 12 GB one, carved from userdata); `ramdump` holds a fallback root on both |
