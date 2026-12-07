@@ -179,11 +179,14 @@ def wake_sources(fired):
     return [m.group(1) for m in _FIRED.finditer(fired)]
 
 
-def suspend_section(entries, mode=None):
+def suspend_section(entries, mode=None, since=None):
     """entries: loa-sleepd journal records (MESSAGE, _BOOT_ID, __REALTIME_TIMESTAMP,
     __MONOTONIC_TIMESTAMP) in time order. The monotonic clock stops in s2idle and the
     real-time clock does not, so the step of their difference at a "resumed:" line is
-    the time asleep in the suspend that line closes."""
+    the time asleep in the suspend that line closes. With `since` (epoch seconds), records
+    before it only seed that difference (the caller reaches back before the period for
+    them) and are not counted; a suspend that began before `since` counts only the part
+    from `since` to its resume."""
     cycles, asleep = 0, 0.0
     refused, wakes, irqs = collections.Counter(), collections.Counter(), collections.Counter()
     last_off = {}
@@ -191,11 +194,13 @@ def suspend_section(entries, mode=None):
         msg = text(e.get("MESSAGE"))
         boot = e.get("_BOOT_ID")
         try:
-            off = int(e["__REALTIME_TIMESTAMP"]) / 1e6 - int(e["__MONOTONIC_TIMESTAMP"]) / 1e6
+            rt = int(e["__REALTIME_TIMESTAMP"]) / 1e6
+            off = rt - int(e["__MONOTONIC_TIMESTAMP"]) / 1e6
         except (KeyError, ValueError):
-            off = None
+            rt = off = None
+        inside = since is None or rt is None or rt >= since
         m = _RESUMED.match(msg)
-        if m:
+        if m and inside:
             cycles += 1
             irqs[m.group(1)] += 1
             for w in wake_sources(m.group(2)):
@@ -203,8 +208,8 @@ def suspend_section(entries, mode=None):
             if off is not None and boot in last_off:
                 step = off - last_off[boot]
                 if 0 < step < MAX_SLEEP_S:
-                    asleep += step
-        else:
+                    asleep += step if since is None else min(step, rt - since)
+        elif inside:
             m = _REFUSED.match(msg)
             if m:
                 refused[(m.group(2), m.group(3))] += 1
@@ -477,10 +482,12 @@ def build(since, until, sdir):
         return battery_section(samples, full / 1000 if full else None)
 
     def suspend():
-        e = journal(["-u", "loa-sleepd", *span(since, until)],
+        # reach back a day before the period: the record before a suspend that began
+        # earlier gives the clock difference its sleep is measured from
+        e = journal(["-u", "loa-sleepd", *span(since - 86400, until)],
                     ["MESSAGE", "_BOOT_ID", "__REALTIME_TIMESTAMP", "__MONOTONIC_TIMESTAMP"])
         m = re.search(r"\[(\w+)\]", rd("/sys/power/mem_sleep") or "")
-        return suspend_section(e, m.group(1) if m else None), None
+        return suspend_section(e, m.group(1) if m else None, since), None
 
     @functools.cache
     def failed_records():
