@@ -2,8 +2,13 @@
 """LoA suspend daemon: deep suspend (mem/deep) whenever the screen is off.
 
 Android-style policy instead of a one-shot `systemctl suspend`:
-  - screen off (power key / cover / idle) for GRACE s, on battery, no audio
-    playing, no /run/loa-nosleep  ->  suspend;
+  - screen off (power key / cover / idle) for GRACE s, on battery, no USB
+    gadget configured by a host, no audio playing, no /run/loa-nosleep
+    ->  suspend; while a host has configured the gadget (dwc3 refuses suspend
+    even on a cable that does not charge) the radios stay on (#142);
+  - REFUSED_MAX refused suspends in a row with no blocker -> radios on again,
+    then one try every REFUSED_RETRY s until a suspend works or the screen
+    comes on;
   - a wake-up that does not turn the screen back on (stray Wi-Fi, RTC...)
     -> back to sleep after RESLEEP s;
   - the power key and the cover's hall sensor wake it; loa-power-key turns the
@@ -37,16 +42,23 @@ logind path would make NetworkManager tear Wi-Fi down on every sleep.
 import os, subprocess, time
 
 GRACE, RESLEEP, BUSY_RETRY = 10, 15, 30
+REFUSED_MAX, REFUSED_RETRY = 3, 300                  # refusals in a row -> radios on, slow retry
 DPMS = "/sys/class/drm/card0-DSI-1/dpms"
 USB_ONLINE = "/sys/class/power_supply/usb/online"
+UDC = "/sys/class/udc/"
+GADGET = "USB gadget configured by a host"
 NOSLEEP = "/run/loa-nosleep"
 ADC = "c426000.spmi:qcom,pmk8550@0:vadc@9000"
 ADC_DRV = "/sys/bus/platform/drivers/qcom-spmi-adc5-gen3"
 BT_UNITS = ["bluetooth", "loa-bluetooth", "loa-bthal"]
 BATTERY = "/sys/class/power_supply/battery/"
 RTC_ALARM = "/sys/class/rtc/rtc0/wakealarm"
+POWER = "/sys/power/"
 POWEROFF_PCT, POWEROFF_DELAY, BATTERY_POLL = 3, 30, 30
 CHECK, CHECK_LOW, LOW_PCT = 1800, 600, 10
+
+# The clock and sleep are module names so that tools/test_loa_sleepd.py can fake them.
+clock, sleep = time.monotonic, time.sleep
 
 def rd(path, default=""):
     try:
@@ -77,11 +89,21 @@ def audio_playing():
     r = as_user("pactl", "list", "short", "sinks")
     return "RUNNING" in r.stdout                     # e.g. Bluetooth headphones
 
+def gadget_configured():
+    """A host has configured the USB gadget: dwc3 refuses suspend, even with no charge."""
+    try:
+        udcs = os.listdir(UDC)
+    except OSError:
+        return False
+    return any(rd(os.path.join(UDC, u, "state")) == "configured" for u in udcs)
+
 def blocker():
     if screen_on():
         return "screen on"
     if rd(USB_ONLINE, "0") == "1":
         return "USB power"                           # dwc3 refuses while attached
+    if gadget_configured():
+        return GADGET                                # on a host's cable that does not charge
     if os.path.exists(NOSLEEP):
         return NOSLEEP
     try:
@@ -103,7 +125,7 @@ def stop_radios():
         open(RADIOS_OFF, "w").close()
         run("nmcli", "radio", "wifi", "off")
         run("systemctl", "stop", *BT_UNITS)
-        time.sleep(3)                                # let Wi-Fi/BT UART go idle
+        sleep(3)                                     # let Wi-Fi/BT UART go idle
 
 def start_radios(force=False):
     if force or os.path.exists(RADIOS_OFF):
@@ -127,7 +149,7 @@ def adc_offset_bad():
 def rebind_adc():
     try:
         wr(ADC_DRV + "/unbind", ADC)
-        time.sleep(0.5)
+        sleep(0.5)
         wr(ADC_DRV + "/bind", ADC)
     except OSError as e:
         log("ADC rebind failed:", e)
@@ -177,7 +199,7 @@ def power_off_if_empty():
                 "Powering off in %d seconds. Connect a charger to cancel." % POWEROFF_DELAY)
     except Exception as e:
         log("notify failed:", e)
-    time.sleep(POWEROFF_DELAY)
+    sleep(POWEROFF_DELAY)
     if battery_empty() is None:
         log("charging -> power-off cancelled")
         return
@@ -187,7 +209,7 @@ def power_off_if_empty():
         pass
     run("systemctl", "poweroff")
     while True:                                      # never suspend during the shutdown
-        time.sleep(60)
+        sleep(60)
 
 def arm_wake_check():
     """RTC alarm so that a long sleep wakes up to re-check the battery."""
@@ -200,38 +222,41 @@ def arm_wake_check():
         log("RTC alarm:", e)
 
 def suspend_once():
-    """-> True if the system actually slept."""
+    """-> True if the system actually slept, None if a host showed up first."""
     stop_radios()
+    if gadget_configured():                          # during stop_radios()' settle
+        start_radios()
+        return None
     arm_wake_check()
     os.sync()
-    before = int(rd("/sys/power/suspend_stats/success", "0"))
+    before = int(rd(POWER + "suspend_stats/success", "0"))
     ws0 = ws_counts()
-    t0 = time.monotonic()
+    t0 = clock()
     try:
-        wr("/sys/power/state", "mem")
+        wr(POWER + "state", "mem")
     except OSError as e:
         log("suspend refused (%s): failed dev %s at %s" % (
-            e.strerror, rd("/sys/power/suspend_stats/last_failed_dev"),
-            rd("/sys/power/suspend_stats/last_failed_step")))
-    slept = int(rd("/sys/power/suspend_stats/success", "0")) > before
+            e.strerror, rd(POWER + "suspend_stats/last_failed_dev"),
+            rd(POWER + "suspend_stats/last_failed_step")))
+    slept = int(rd(POWER + "suspend_stats/success", "0")) > before
     if slept:
         bad, a, b = adc_offset_bad()
         if bad:
             log("connector thermistors %s/%s m°C disagree -> rebinding ADC" % (a, b))
             rebind_adc()
         log("resumed: wake irq %s, fired: %s, battery %s%%" % (
-            rd("/sys/power/pm_wakeup_irq", "?"), ws_fired(ws0, ws_counts()),
+            rd(POWER + "pm_wakeup_irq", "?"), ws_fired(ws0, ws_counts()),
             rd(BATTERY + "capacity", "?")))
     return slept
 
 def main():
     try:
-        wr("/sys/power/mem_sleep", "s2idle")
+        wr(POWER + "mem_sleep", "s2idle")
     except OSError as e:
         log("mem_sleep:", e)
-    log("mem_sleep: %s" % rd("/sys/power/mem_sleep"))
+    log("mem_sleep: %s" % rd(POWER + "mem_sleep"))
     try:
-        wr("/sys/power/pm_debug_messages", "1")   # logs the waking IRQ in s2idle
+        wr(POWER + "pm_debug_messages", "1")   # logs the waking IRQ in s2idle
     except OSError:
         pass
     start_radios(force=True)                         # never leave radios off after a crash
@@ -239,19 +264,28 @@ def main():
     off_since = None
     wait = GRACE
     next_check = 0
+    refused = 0                                      # in a row, this screen-off period
+    gadget_logged = False
     while True:
-        time.sleep(1)
-        now = time.monotonic()
+        sleep(1)
+        now = clock()
         if now >= next_check:
             next_check = now + BATTERY_POLL
             power_off_if_empty()
         if screen_on():
             off_since = None
             wait = GRACE
+            refused = 0
+            gadget_logged = False
             start_radios()
             continue
         if off_since is None:
             off_since = now
+        if gadget_configured():                      # checked every tick: radios on at once
+            if not gadget_logged:
+                log("suspend blocked:", GADGET)
+                gadget_logged = True
+            start_radios()
         if now - off_since < wait:
             continue
         power_off_if_empty()                         # monotonic time stops while asleep
@@ -262,8 +296,19 @@ def main():
                 start_radios()                           # stay usable while awake
             continue
         slept = suspend_once()
-        off_since = time.monotonic()
-        wait = RESLEEP if slept else BUSY_RETRY
+        off_since = clock()
+        if slept is None:                            # a blocker, not a refusal
+            wait = GRACE
+        elif slept:
+            refused, wait = 0, RESLEEP
+        else:
+            refused += 1
+            wait = BUSY_RETRY
+            if refused >= REFUSED_MAX:               # stay reachable between slow retries
+                log("%d suspends refused in a row -> radios on, next try in %ds" % (
+                    refused, REFUSED_RETRY))
+                start_radios()
+                wait = REFUSED_RETRY
 
 if __name__ == "__main__":
     main()

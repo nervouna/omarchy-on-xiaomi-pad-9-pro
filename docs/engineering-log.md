@@ -2176,3 +2176,22 @@ nothing. Each fix uncovered the next cause:
 - So the resume sequence and the warning are not enough on their own. Not covered: a stop of
   hours, the charger input cut (the original was discharging), heat after a GPU benchmark,
   heavy I/O after the screen-off.
+
+### 2026-12-07: a configured USB gadget blocks suspend; refusals back off (#152)
+
+- Problem 2 of #142: on the Mac's cable without charging (`usb/online` 0) the gadget stayed
+  `configured`, so `loa-sleepd` saw no blocker, turned the radios off and retried a suspend
+  that dwc3 refused (`failed dev a600000.dwc3 at prepare`) every 30 s, 1450 times in one
+  boot, with the radios off for two days.
+- `loa-sleepd` now treats any `/sys/class/udc/*/state` reading `configured` as a blocker,
+  next to `usb/online`. It reads the gadget every second while the screen is off, so a
+  host that shows up during a re-sleep, a retry wait or the 3 s settle before the write to
+  `/sys/power/state` turns the radios back on at once; the settle case skips the write.
+  No UDC directory, or an unreadable `state`, does not block, as before.
+- Any other refusal: after 3 in a row with no blocker the radios come back on and the next
+  try is 300 s later, each later refusal keeping that interval. A suspend that works or the
+  screen coming on resets the count.
+- `tools/test_loa_sleepd.py` drives the daemon's loop with fake sysfs files, a fake clock
+  and a fake kernel (CI's lint job runs it). Not checked on a tablet yet: the owner's
+  checklist is in the PR. A UDC `state` of `suspended` (host asleep, cable in) does not
+  block; whether dwc3 refuses suspend then is not known.

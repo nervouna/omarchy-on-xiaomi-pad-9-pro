@@ -556,6 +556,19 @@ Keep backups out of this repository: they hold secrets.
   (`idle.screensaver` in `~/.config/omarchy/shell.json`): keep the second timeout below
   that value. Patch 0005 is gone: from Omarchy 4.6 the native screensaver no longer
   relights a display that is off (upstream's finding, checked on the tablet under #98).
+- What blocks a suspend (`/usr/lib/loa/loa-sleepd.py`, checked when the screen has been
+  off for 10 s): external power (`usb/online` 1), a USB gadget that a host has configured
+  (any `/sys/class/udc/*/state` reads `configured`, even on a cable that does not charge),
+  `/run/loa-nosleep` (held by the USB watchdog and `tools/usb-revive` around a reconnect),
+  and audio playing. While a block lasts Wi-Fi and Bluetooth stay on; the gadget is
+  checked every second and logged once per screen-off period (`suspend blocked: USB
+  gadget configured by a host`). With no `/sys/class/udc` entry or an unreadable `state`
+  the gadget does not block.
+- A refused suspend (`suspend refused ...` in `journalctl -u loa-sleepd`) is retried after
+  30 s with the radios still off. After 3 refusals in a row with nothing blocking, the
+  radios come back on (`3 suspends refused in a row -> radios on`) and the daemon tries
+  once every 300 s, stopping the radios just before each try. A suspend that works, or
+  the screen coming on, resets the count.
 - On external power: Omarchy's screensaver at 150 s, screen off 5 min after that
   launch (it counts as activity), so 7.5 min after the last input.
 - The power key and the cover wake the screen without hypridle seeing input, so
