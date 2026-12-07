@@ -105,7 +105,7 @@ install_pkgs "$W/builder" base base-devel git meson ninja cmake pkgconf \
 mkdir -p "$W/builder/build"
 cp -a "$W/src/mesa" "$W/src/aquamarine" "$W/builder/build/"
 install -m 755 "$D/builder/in-builder.sh" "$W/builder/build/in-builder.sh"
-in_root "$W/builder" /build/in-builder.sh "$JOBS" "${AQUAMARINE_TAG#v}" "$AQUAMARINE_PKGREL"
+in_root "$W/builder" /build/in-builder.sh "$JOBS" "${AQUAMARINE_TAG#v}" "$AQUAMARINE_PKGREL" "$AQUAMARINE_OMARCHY_BASE"
 
 log "target root"
 mkdir -p "$W/root"; root_up "$W/root"
