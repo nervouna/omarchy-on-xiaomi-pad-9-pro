@@ -45,8 +45,12 @@ ADC_DRV = "/sys/bus/platform/drivers/qcom-spmi-adc5-gen3"
 BT_UNITS = ["bluetooth", "loa-bluetooth", "loa-bthal"]
 BATTERY = "/sys/class/power_supply/battery/"
 RTC_ALARM = "/sys/class/rtc/rtc0/wakealarm"
+POWER = "/sys/power/"
 POWEROFF_PCT, POWEROFF_DELAY, BATTERY_POLL = 3, 30, 30
 CHECK, CHECK_LOW, LOW_PCT = 1800, 600, 10
+
+# The clock and sleep are module names so that tools/test_loa_sleepd.py can fake them.
+clock, sleep = time.monotonic, time.sleep
 
 def rd(path, default=""):
     try:
@@ -103,7 +107,7 @@ def stop_radios():
         open(RADIOS_OFF, "w").close()
         run("nmcli", "radio", "wifi", "off")
         run("systemctl", "stop", *BT_UNITS)
-        time.sleep(3)                                # let Wi-Fi/BT UART go idle
+        sleep(3)                                # let Wi-Fi/BT UART go idle
 
 def start_radios(force=False):
     if force or os.path.exists(RADIOS_OFF):
@@ -127,7 +131,7 @@ def adc_offset_bad():
 def rebind_adc():
     try:
         wr(ADC_DRV + "/unbind", ADC)
-        time.sleep(0.5)
+        sleep(0.5)
         wr(ADC_DRV + "/bind", ADC)
     except OSError as e:
         log("ADC rebind failed:", e)
@@ -177,7 +181,7 @@ def power_off_if_empty():
                 "Powering off in %d seconds. Connect a charger to cancel." % POWEROFF_DELAY)
     except Exception as e:
         log("notify failed:", e)
-    time.sleep(POWEROFF_DELAY)
+    sleep(POWEROFF_DELAY)
     if battery_empty() is None:
         log("charging -> power-off cancelled")
         return
@@ -187,7 +191,7 @@ def power_off_if_empty():
         pass
     run("systemctl", "poweroff")
     while True:                                      # never suspend during the shutdown
-        time.sleep(60)
+        sleep(60)
 
 def arm_wake_check():
     """RTC alarm so that a long sleep wakes up to re-check the battery."""
@@ -204,34 +208,34 @@ def suspend_once():
     stop_radios()
     arm_wake_check()
     os.sync()
-    before = int(rd("/sys/power/suspend_stats/success", "0"))
+    before = int(rd(POWER + "suspend_stats/success", "0"))
     ws0 = ws_counts()
-    t0 = time.monotonic()
+    t0 = clock()
     try:
-        wr("/sys/power/state", "mem")
+        wr(POWER + "state", "mem")
     except OSError as e:
         log("suspend refused (%s): failed dev %s at %s" % (
-            e.strerror, rd("/sys/power/suspend_stats/last_failed_dev"),
-            rd("/sys/power/suspend_stats/last_failed_step")))
-    slept = int(rd("/sys/power/suspend_stats/success", "0")) > before
+            e.strerror, rd(POWER + "suspend_stats/last_failed_dev"),
+            rd(POWER + "suspend_stats/last_failed_step")))
+    slept = int(rd(POWER + "suspend_stats/success", "0")) > before
     if slept:
         bad, a, b = adc_offset_bad()
         if bad:
             log("connector thermistors %s/%s m°C disagree -> rebinding ADC" % (a, b))
             rebind_adc()
         log("resumed: wake irq %s, fired: %s, battery %s%%" % (
-            rd("/sys/power/pm_wakeup_irq", "?"), ws_fired(ws0, ws_counts()),
+            rd(POWER + "pm_wakeup_irq", "?"), ws_fired(ws0, ws_counts()),
             rd(BATTERY + "capacity", "?")))
     return slept
 
 def main():
     try:
-        wr("/sys/power/mem_sleep", "s2idle")
+        wr(POWER + "mem_sleep", "s2idle")
     except OSError as e:
         log("mem_sleep:", e)
-    log("mem_sleep: %s" % rd("/sys/power/mem_sleep"))
+    log("mem_sleep: %s" % rd(POWER + "mem_sleep"))
     try:
-        wr("/sys/power/pm_debug_messages", "1")   # logs the waking IRQ in s2idle
+        wr(POWER + "pm_debug_messages", "1")   # logs the waking IRQ in s2idle
     except OSError:
         pass
     start_radios(force=True)                         # never leave radios off after a crash
@@ -240,8 +244,8 @@ def main():
     wait = GRACE
     next_check = 0
     while True:
-        time.sleep(1)
-        now = time.monotonic()
+        sleep(1)
+        now = clock()
         if now >= next_check:
             next_check = now + BATTERY_POLL
             power_off_if_empty()
@@ -262,7 +266,7 @@ def main():
                 start_radios()                           # stay usable while awake
             continue
         slept = suspend_once()
-        off_since = time.monotonic()
+        off_since = clock()
         wait = RESLEEP if slept else BUSY_RETRY
 
 if __name__ == "__main__":
