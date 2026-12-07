@@ -244,7 +244,7 @@ systemctl enable loa-mdev loa-modules loa-subsys loa-usb-gadget loa-usb-watchdog
     systemd-timesyncd serial-getty@ttyGS0 NetworkManager loa-logd loa-android loa-pd-mapper loa-audiopd \
     loa-binder loa-servicemanager loa-suspend loa-audiohal loa-audio-relay loa-mic-relay loa-power-key \
     loa-splash-off loa-thermalhal loa-bthal loa-bluetooth bluetooth loa-sscrpcd loa-keyboard \
-    loa-autobrightness loa-sleepd earlyoom loa-zram loa-cpufreq loa-batterysecret loa-pen systemd-pstore loa-crashdump loa-vendor-import loa-kernel-reinstall >/dev/null 2>&1
+    loa-autobrightness loa-sleepd loa-typec-sink earlyoom loa-zram loa-cpufreq loa-batterysecret loa-pen systemd-pstore loa-crashdump loa-vendor-import loa-kernel-reinstall >/dev/null 2>&1
 # SSH is key-only (etc/ssh/sshd_config.d/10-loa.conf). A running sshd takes the
 # drop-in on reload, but only if the configuration passes sshd -t: a broken one
 # must leave the running sshd alone (it is the way back in). Never fails the install.
