@@ -15,7 +15,10 @@ falls back to is built for other architectures only, or when
 sees). The packages come from reading the entry's action and the Omarchy
 scripts it calls, not from running them: the case branch for the script's
 argument, the side of an `if omarchy-hw-...` test this machine takes. A package
-named by a variable stays unchecked, and an entry that can't be checked stays.
+named by a variable stays unchecked, and so does an entry for which pacman fails
+in any other way: an entry the audit can't judge stays as Omarchy shipped it.
+While a repository in pacman.conf has no sync database yet, nothing can be
+judged and the audit writes nothing.
 Entries whose packages are all installed aren't checked (their own `when`
 hides them).
 
@@ -211,12 +214,19 @@ def call(name, text, args, found, depth):
 
 # --------------------------------------------------------- checking packages
 
+UNKNOWN = "pacman failed in a way that says nothing about the packages"
+
+
 @lru_cache(maxsize=None)
 def resolve(pkgs):
     """None if pacman can install `pkgs` (a sorted tuple) from the sync
-    repositories, else why not."""
-    r = subprocess.run(["pacman", "-Sp", "--print-format", "%n", "--", *pkgs],
-                       env=ENV, capture_output=True, text=True)
+    repositories, the reason if a package is missing or a dependency can't be
+    satisfied, UNKNOWN for any other failure."""
+    try:
+        r = subprocess.run(["pacman", "-Sp", "--print-format", "%n", "--", *pkgs],
+                           env=ENV, capture_output=True, text=True)
+    except OSError:
+        return UNKNOWN
     if r.returncode == 0:
         return None
     err = r.stderr + r.stdout
@@ -226,7 +236,7 @@ def resolve(pkgs):
     deps = re.findall(r"unable to satisfy dependency '([^']+)' required by (\S+)", err)
     if deps:
         return "; ".join(f"{p} needs {d}, which no repository has" for d, p in deps)
-    return (err.strip().splitlines() or ["pacman -Sp failed"])[-1]
+    return UNKNOWN
 
 
 @lru_cache(maxsize=None)
@@ -242,17 +252,28 @@ def aur_arches(pkg):
 
 
 def check(found):
-    """(status, reason): broken, ok, installed, unchecked or empty."""
+    """(status, reason): broken, ok, installed, unchecked or empty. broken
+    only when pacman reports a missing package or an unsatisfiable dependency,
+    or an AUR fallback builds for other architectures only."""
     pkgs = found.repo | found.aur
     if not pkgs:
         return ("unchecked" if found.unresolved else "empty"), None
     if subprocess.run(["pacman", "-Q", "--", *pkgs], capture_output=True).returncode == 0:
         return "installed", None
-    aur_only = {p for p in found.aur if resolve((p,)) is not None}
     reasons, unchecked = [], found.unresolved
+    aur_only = set()
+    for p in found.aur:
+        r = resolve((p,))
+        if r is UNKNOWN:
+            unchecked = True      # can't tell whether the repositories have it
+        elif r is not None:
+            aur_only.add(p)
     rest = tuple(sorted(pkgs - aur_only))
-    if rest and resolve(rest):
-        reasons.append(resolve(rest))
+    r = resolve(rest) if rest else None
+    if r is UNKNOWN:
+        unchecked = True
+    elif r:
+        reasons.append(r)
     for p in sorted(aur_only):
         arches = aur_arches(p)
         if not arches:
@@ -303,24 +324,41 @@ def curated():
     return hide
 
 
-def have_sync_dbs():
-    """True if pacman's sync directory (under its DBPath) holds a database.
-    Without one `pacman -Sp` can't find any package and every entry would be
-    hidden."""
-    r = subprocess.run(["pacman-conf", "DBPath"], capture_output=True, text=True)
-    dbpath = r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else "/var/lib/pacman/"
+ANY = "any repository"
+
+
+def sync_db_gaps():
+    """The repositories of pacman.conf that have no `<repo>.db` in the sync
+    directory (under pacman's DBPath), empty if all have one. Without a
+    database `pacman -Sp` can't find its packages and every entry would be
+    hidden. If pacman-conf can't list the repositories, any database will do
+    and the gap is reported as ANY."""
+    def conf(*args):
+        try:
+            r = subprocess.run(["pacman-conf", *args], capture_output=True, text=True)
+        except OSError:
+            return None
+        return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+    sync = os.path.join(conf("DBPath") or "/var/lib/pacman/", "sync")
     try:
-        return any(f.endswith(".db") for f in os.listdir(os.path.join(dbpath, "sync")))
+        have = {f[:-3] for f in os.listdir(sync) if f.endswith(".db")}
     except OSError:
-        return False
+        have = set()
+    repos = (conf("--repo-list") or "").split()
+    if not repos:
+        return [] if have else [ANY]
+    return [r for r in repos if r not in have]
 
 
 def main():
     apply = "--apply" in sys.argv[1:]
     if not os.path.isfile(MENU):
         return 0
-    if not have_sync_dbs():
-        print("LoA: menu: no pacman sync databases yet, audit skipped (run pacman -Syy)")
+    gaps = sync_db_gaps()
+    if gaps:
+        what = "no pacman sync databases" if gaps == [ANY] else "no sync database for " + " ".join(gaps)
+        print(f"LoA: menu: {what} yet, audit skipped (run pacman -Syy)")
         return 0
     if apply and not os.access(MENU, os.W_OK):
         sys.exit("omarchy-menu-audit: --apply needs root")

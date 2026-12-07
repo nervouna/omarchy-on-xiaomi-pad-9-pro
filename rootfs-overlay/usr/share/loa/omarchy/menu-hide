@@ -2,4 +2,5 @@
 # install. Hidden for every user by /usr/lib/loa/omarchy-menu-audit.py, which
 # finds the entries whose packages don't install by itself.
 # Format: <menu id>  <reason>
+install.gaming.steam             pacman takes nvidia-utils for Steam's vulkan-driver dependency: this tablet's Mesa is not a pacman package (#168)
 install.gaming.xbox-controllers  xpadneo-dkms builds a kernel module, and the vendor kernel ships no headers

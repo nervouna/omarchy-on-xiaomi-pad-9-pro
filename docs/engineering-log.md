@@ -2261,3 +2261,31 @@ nothing. Each fix uncovered the next cause:
   The `chmod` lets pacman's download user into the directory.
 - Not checked: touch, pen, keyboard cover and sound by hand; an external display; suspend and
   resume.
+
+### 2026-12-08: menu audit on Omarchy 4.6; no churn in image builds; Steam hidden (#120, #168)
+
+- An image build runs the menu audit three times: through `omarchy-post-upgrade.sh` before
+  `setup-omarchy-repo.sh` replaces `/etc/pacman.conf`, again after it, and a third time from
+  `builder/in-target.sh`. At the first run the root still has Arch Linux ARM's stock
+  `pacman.conf` (`[core] [extra] [alarm] [aur]`, no `[omarchy]`) and `/var/lib/pacman/sync/`
+  has the builder's `omarchy.db core.db extra.db alarm.db`, no `aur.db`. The old check asked
+  for any `.db`, so the audit ran, `pacman -Sp` failed with `could not find database` for 18
+  entries and with `target not found` for every `[omarchy]` package, and `check()` called
+  every one of them broken. Main's build of c80aa58 printed 60 `hid` lines, then 54 `is back`
+  lines, and left six entries hidden. The end state was right; the churn was noise.
+- The audit now runs only when every repository from `pacman-conf --repo-list` has a sync
+  database, and otherwise writes nothing. A pacman failure that is neither a missing package
+  nor an unsatisfiable dependency leaves the entry visible (`unchecked`).
+- Omarchy 4.6: six entries are hidden on the 8 GB tablet. Five (Edge, Epic Games, Heroic
+  Launcher, Lutris, Minecraft) carry Omarchy's own `"when":"omarchy-hw-x86"`; Xbox Controllers
+  is ours, from `menu-hide`. Reducing the audit to `menu-hide` is #120.
+- Steam: `install.gaming.steam` has no `when` guard in 4.6, and on the tablets
+  `pacman -Sp steam` takes `nvidia-utils` for Steam's `vulkan-driver` dependency, because the
+  desktop's Mesa is not a pacman package. Whether Steam runs is unknown (#168). The entry is
+  in `menu-hide` until then.
+- The PR's image build (run 47843220336): the first run printed `no sync database for aur yet,
+  audit skipped`, no `is back` line, and exactly seven `hid` lines: the six above and Steam.
+- The new script in report mode on the 8 GB tablet (piped over stdin, nothing written): the
+  same six entries, `132 install entries: 6 can't work here`; its installed `menu-hide` has no
+  Steam line yet. Not run on a tablet yet: `--apply` with the new `menu-hide`, which comes with
+  the next update bundle.
