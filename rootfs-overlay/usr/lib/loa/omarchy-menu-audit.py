@@ -324,12 +324,15 @@ def curated():
     return hide
 
 
+ANY = "any repository"
+
+
 def sync_db_gaps():
     """The repositories of pacman.conf that have no `<repo>.db` in the sync
     directory (under pacman's DBPath), empty if all have one. Without a
     database `pacman -Sp` can't find its packages and every entry would be
     hidden. If pacman-conf can't list the repositories, any database will do
-    and the gap is reported as "any repository"."""
+    and the gap is reported as ANY."""
     def conf(*args):
         try:
             r = subprocess.run(["pacman-conf", *args], capture_output=True, text=True)
@@ -344,7 +347,7 @@ def sync_db_gaps():
         have = set()
     repos = (conf("--repo-list") or "").split()
     if not repos:
-        return [] if have else ["any repository"]
+        return [] if have else [ANY]
     return [r for r in repos if r not in have]
 
 
@@ -354,7 +357,8 @@ def main():
         return 0
     gaps = sync_db_gaps()
     if gaps:
-        print(f"LoA: menu: no sync database for {' '.join(gaps)} yet, audit skipped (run pacman -Syy)")
+        what = "no pacman sync databases" if gaps == [ANY] else "no sync database for " + " ".join(gaps)
+        print(f"LoA: menu: {what} yet, audit skipped (run pacman -Syy)")
         return 0
     if apply and not os.access(MENU, os.W_OK):
         sys.exit("omarchy-menu-audit: --apply needs root")
