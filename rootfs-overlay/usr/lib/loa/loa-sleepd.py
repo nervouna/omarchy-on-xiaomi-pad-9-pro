@@ -2,8 +2,13 @@
 """LoA suspend daemon: deep suspend (mem/deep) whenever the screen is off.
 
 Android-style policy instead of a one-shot `systemctl suspend`:
-  - screen off (power key / cover / idle) for GRACE s, on battery, no audio
-    playing, no /run/loa-nosleep  ->  suspend;
+  - screen off (power key / cover / idle) for GRACE s, on battery, no USB
+    gadget configured by a host, no audio playing, no /run/loa-nosleep
+    ->  suspend; while a host has configured the gadget (dwc3 refuses suspend
+    even on a cable that does not charge) the radios stay on (#142);
+  - REFUSED_MAX refused suspends in a row with no blocker -> radios on again,
+    then one try every REFUSED_RETRY s until a suspend works or the screen
+    comes on;
   - a wake-up that does not turn the screen back on (stray Wi-Fi, RTC...)
     -> back to sleep after RESLEEP s;
   - the power key and the cover's hall sensor wake it; loa-power-key turns the
@@ -37,8 +42,11 @@ logind path would make NetworkManager tear Wi-Fi down on every sleep.
 import os, subprocess, time
 
 GRACE, RESLEEP, BUSY_RETRY = 10, 15, 30
+REFUSED_MAX, REFUSED_RETRY = 3, 300                  # refusals in a row -> radios on, slow retry
 DPMS = "/sys/class/drm/card0-DSI-1/dpms"
 USB_ONLINE = "/sys/class/power_supply/usb/online"
+UDC = "/sys/class/udc/"
+GADGET = "USB gadget configured by a host"
 NOSLEEP = "/run/loa-nosleep"
 ADC = "c426000.spmi:qcom,pmk8550@0:vadc@9000"
 ADC_DRV = "/sys/bus/platform/drivers/qcom-spmi-adc5-gen3"
@@ -81,11 +89,21 @@ def audio_playing():
     r = as_user("pactl", "list", "short", "sinks")
     return "RUNNING" in r.stdout                     # e.g. Bluetooth headphones
 
+def gadget_configured():
+    """A host has configured the USB gadget: dwc3 refuses suspend, even with no charge."""
+    try:
+        udcs = os.listdir(UDC)
+    except OSError:
+        return False
+    return any(rd(os.path.join(UDC, u, "state")) == "configured" for u in udcs)
+
 def blocker():
     if screen_on():
         return "screen on"
     if rd(USB_ONLINE, "0") == "1":
         return "USB power"                           # dwc3 refuses while attached
+    if gadget_configured():
+        return GADGET                                # on a host's cable that does not charge
     if os.path.exists(NOSLEEP):
         return NOSLEEP
     try:
@@ -107,7 +125,7 @@ def stop_radios():
         open(RADIOS_OFF, "w").close()
         run("nmcli", "radio", "wifi", "off")
         run("systemctl", "stop", *BT_UNITS)
-        sleep(3)                                # let Wi-Fi/BT UART go idle
+        sleep(3)                                     # let Wi-Fi/BT UART go idle
 
 def start_radios(force=False):
     if force or os.path.exists(RADIOS_OFF):
@@ -204,8 +222,11 @@ def arm_wake_check():
         log("RTC alarm:", e)
 
 def suspend_once():
-    """-> True if the system actually slept."""
+    """-> True if the system actually slept, None if a host showed up first."""
     stop_radios()
+    if gadget_configured():                          # during stop_radios()' settle
+        start_radios()
+        return None
     arm_wake_check()
     os.sync()
     before = int(rd(POWER + "suspend_stats/success", "0"))
@@ -243,6 +264,8 @@ def main():
     off_since = None
     wait = GRACE
     next_check = 0
+    refused = 0                                      # in a row, this screen-off period
+    gadget_logged = False
     while True:
         sleep(1)
         now = clock()
@@ -252,10 +275,17 @@ def main():
         if screen_on():
             off_since = None
             wait = GRACE
+            refused = 0
+            gadget_logged = False
             start_radios()
             continue
         if off_since is None:
             off_since = now
+        if gadget_configured():                      # checked every tick: radios on at once
+            if not gadget_logged:
+                log("suspend blocked:", GADGET)
+                gadget_logged = True
+            start_radios()
         if now - off_since < wait:
             continue
         power_off_if_empty()                         # monotonic time stops while asleep
@@ -267,7 +297,18 @@ def main():
             continue
         slept = suspend_once()
         off_since = clock()
-        wait = RESLEEP if slept else BUSY_RETRY
+        if slept is None:                            # a blocker, not a refusal
+            wait = GRACE
+        elif slept:
+            refused, wait = 0, RESLEEP
+        else:
+            refused += 1
+            wait = BUSY_RETRY
+            if refused >= REFUSED_MAX:               # stay reachable between slow retries
+                log("%d suspends refused in a row -> radios on, next try in %ds" % (
+                    refused, REFUSED_RETRY))
+                start_radios()
+                wait = REFUSED_RETRY
 
 if __name__ == "__main__":
     main()
