@@ -432,14 +432,14 @@ Like the stock package, ours is compiled with makepkg's flags (the builder root'
 `/etc/makepkg.conf`). Their `-D_GLIBCXX_ASSERTIONS` makes the library define libstdc++'s
 `std::string::_M_replace_cold`, which the stock one exports.
 
-**Version.** Our pkgrel is Omarchy's followed by our own counter: `0.16.0-1.3.1` on
-Omarchy's `0.16.0-1.3`. pacman sorts it above `1.3` and below every later pkgrel Omarchy
-can publish (`1.4`, `2`, ...: makepkg allows one dot) and any later pkgver. So Omarchy's
+**Version.** Our pkgrel is Omarchy's followed by our own counter: `0.16.0-1.4.1` on
+Omarchy's `0.16.0-1.4`. pacman sorts it above `1.4` and below every later pkgrel Omarchy
+can publish (`1.5`, `2`, ...: makepkg allows one dot) and any later pkgver. So Omarchy's
 Hyprland takes ours until one needs a newer Omarchy Aquamarine; pacman then wants the
 stock package, and the guard hook stops the update. The build checks this ordering with
 `vercmp`. The pkgrel `100` used before sorted above every Omarchy `1.x`, so Hyprland
 0.57.2-12's `aquamarine>=0.16.0-1.2` accepted our ABI-older build and the guard never
-fired. As `1.3.1` sorts below `100`, pacman calls the first install over `0.16.0-100` a
+fired. As `1.3.1` and later sort below `100`, pacman calls the first install over `0.16.0-100` a
 downgrade; that is expected.
 
 **Rebuild** whenever Omarchy's `aquamarine` pkgver or pkgrel changes, not only on a new

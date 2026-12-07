@@ -1,6 +1,6 @@
 # Omarchy's Aquamarine patch series: byte-identical copies of the patches in
-# omacom/omarchy-pkgs, commit 43d59acb9b5c3d59ff9cfeda4ac19e88864a728f,
-# pkgbuilds/aquamarine (pkgver 0.16.0, pkgrel 1.3; their sha256 sums are in that
+# omacom/omarchy-pkgs, commit 26e8ca9b3d9b181c77f0062b825a446f9290f6e4,
+# pkgbuilds/aquamarine (pkgver 0.16.0, pkgrel 1.4; their sha256 sums are in that
 # PKGBUILD). builder/in-builder.sh applies them in this order, the PKGBUILD's,
 # with patch -Np1 --fuzz=0 on hyprwm's tag, then ours
 # (patches/aquamarine-0001-*.patch). Never edit them here: on a new Omarchy
@@ -12,3 +12,4 @@ aq-ctm-none-is-identity.patch
 aq-splash-adopt.patch
 aq-hdr-none-stays-none.patch
 drm-skip-modifiers-already-in-the-plane-format-list.patch
+aquamarine-0001-gbm-egl-fallback.patch
